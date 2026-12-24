@@ -85,6 +85,19 @@
         <h2 id="printStudentName" class="text-2xl font-bold text-slate-900"></h2>
       </div>
 
+      <!-- Student Note Section (below Student Selector) -->
+      <div id="studentNoteCard" class="bg-amber-50/60 rounded-xl border border-amber-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="studentNoteInput" class="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+            備註 Note
+          </label>
+          <span id="studentNoteHint" class="text-[11px] text-amber-600/80 no-print">可自行輸入文字敘述，離開輸入框或按「即時儲存」會同步至雲端</span>
+        </div>
+        <textarea id="studentNoteInput" rows="2" onchange="updateStudentNote(this.value)"
+          placeholder="在此輸入此位學員的觀察備註、學習重點或提醒事項..."
+          class="w-full px-3 py-2 text-sm text-slate-800 rounded-lg border border-amber-200 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 resize-y leading-relaxed"></textarea>
+      </div>
+
       <!-- Learning Progress Bar (調劑 / 外用 / 覆核 / 發藥 / 急診) -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
         <div class="flex items-center justify-between mb-4">
@@ -241,10 +254,20 @@
             </form>
           </div>
 
+          <div class="bg-white rounded-xl border border-indigo-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-1">匯入 Excel（.xlsx / .csv）批次更新</h3>
+            <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+              可直接一次選取多份 <strong>EPA1 / EPA2 回覆表單</strong> 或 <strong>1～4 科測驗紀錄 Excel</strong>，系統會自動辨識類型、合併姓名簡稱／錯別字、去除重複資料並同步至雲端。
+            </p>
+            <input id="excelImportFiles" type="file" accept=".xlsx,.xls,.csv" multiple onchange="handleExcelImport(event)"
+              class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer" />
+            <div id="excelImportStatus" class="hidden mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-line"></div>
+          </div>
+
           <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
             <h3 class="text-base font-bold text-slate-900 mb-2">匯入 JSON 備份檔</h3>
             <p class="text-xs text-slate-500 mb-3">可直接上傳先前匯出的 JSON 檔來合併／還原資料，並自動同步至雲端。</p>
-            <input id="jsonImportFile" type="file" accept=".json" onchange="handleJsonImport(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+            <input id="jsonImportFile" type="file" accept=".json" onchange="handleJsonImport(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200" />
           </div>
         </div>
 
@@ -327,12 +350,13 @@
 
     function ensureStudentShape(name) {
       if (!appData[name]) {
-        appData[name] = { exams: {}, epa1: [], epa2: [], progress: {} };
+        appData[name] = { exams: {}, epa1: [], epa2: [], progress: {}, note: "" };
       }
       if (!appData[name].exams) appData[name].exams = {};
       if (!Array.isArray(appData[name].epa1)) appData[name].epa1 = [];
       if (!Array.isArray(appData[name].epa2)) appData[name].epa2 = [];
       if (!appData[name].progress) appData[name].progress = {};
+      if (typeof appData[name].note !== "string") appData[name].note = "";
       STAGES.forEach(st => {
         if (!appData[name].progress[st]) {
           appData[name].progress[st] = { status: "pending", date: "" };
@@ -605,6 +629,30 @@
       const stu = appData[currentStudent];
 
       document.getElementById("printStudentName").textContent = currentStudent + " — 評核總覽";
+
+      const noteEl = document.getElementById("studentNoteInput");
+      const noteCard = document.getElementById("studentNoteCard");
+      const noteHint = document.getElementById("studentNoteHint");
+      if (noteEl) {
+        noteEl.value = stu.note || "";
+        if (IS_READ_ONLY) {
+          noteEl.setAttribute("readonly", "readonly");
+          noteEl.setAttribute("disabled", "disabled");
+          noteEl.placeholder = "目前無備註";
+          if (noteHint) noteHint.classList.add("hidden");
+          if (noteCard) {
+            if (!stu.note || !stu.note.trim()) {
+              noteCard.classList.add("hidden");
+            } else {
+              noteCard.classList.remove("hidden");
+            }
+          }
+        } else {
+          noteEl.removeAttribute("readonly");
+          noteEl.removeAttribute("disabled");
+          if (noteCard) noteCard.classList.remove("hidden");
+        }
+      }
 
       // Badges removed per user request
 
@@ -932,6 +980,183 @@
       if (sw) sw.classList.add("hidden");
       const copyBtn = document.getElementById("copyReadOnlyBtn");
       if (copyBtn) copyBtn.classList.add("hidden");
+    }
+
+
+    function updateStudentNote(val) {
+      if (IS_READ_ONLY || !currentStudent) return;
+      ensureStudentShape(currentStudent);
+      appData[currentStudent].note = val;
+      pushStudentToCloud(currentStudent);
+    }
+
+    function normalizeImportedName(raw) {
+      if (!raw) return "";
+      const s = String(raw).trim();
+      const map = {
+        "妤倢": "簡妤倢",
+        "簡妤捷": "簡妤倢",
+        "陳伯勳": "陳柏勳",
+        "品臻": "崔品臻",
+        "高瑋曈": "高瑋瞳",
+        "瑋瞳": "高瑋瞳"
+      };
+      return map[s] || s;
+    }
+
+    function detectExamSubject(fileName, firstCell) {
+      const text = String(fileName || "") + " " + String(firstCell || "");
+      if (text.includes("多劑量") || text.includes("裸錠") || /^1[\s_]/m.test(text)) return "1 多劑量、藥包機裸錠";
+      if (text.includes("A~M") || text.includes("A-M") || /^2[\s_]/m.test(text)) return "2 A~M排裝藥品資訊";
+      if (text.includes("N~Z") || text.includes("N-Z") || /^3[\s_]/m.test(text)) return "3 N~Z排裝藥品資訊";
+      if (text.includes("冷藏") || text.includes("管藥") || /^4[\s_]/m.test(text)) return "4 冷藏藥品與特殊管理";
+      return null;
+    }
+
+    function excelDateToStr(val) {
+      if (val === undefined || val === null || val === "") return "";
+      if (typeof val === "number" && window.XLSX && XLSX.SSF) {
+        const d = XLSX.SSF.parse_date_code(val);
+        if (d) {
+          const pad = n => String(n).padStart(2, "0");
+          return `${d.y}-${pad(d.m)}-${pad(d.d)}` + (d.H || d.M || d.S ? ` ${pad(d.H)}:${pad(d.M)}:${pad(d.S)}` : "");
+        }
+      }
+      return String(val).trim();
+    }
+
+    async function handleExcelImport(evt) {
+      const files = Array.from(evt.target.files || []);
+      if (files.length === 0) return;
+
+      const statusBox = document.getElementById("excelImportStatus");
+      if (statusBox) {
+        statusBox.classList.remove("hidden");
+        statusBox.textContent = "正在解析 Excel 檔案，請稍候...";
+      }
+
+      let addedEpa = 0;
+      let addedExam = 0;
+      let skippedDup = 0;
+      const logs = [];
+
+      for (const file of files) {
+        try {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: "array" });
+          const sheetName = wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+          if (!rows || rows.length < 2) {
+            logs.push(`⚠️ ${file.name}：資料列不足，已略過`);
+            continue;
+          }
+
+          const headerRow0 = rows[0].map(c => String(c || "").trim());
+          const headerRow1 = (rows[1] || []).map(c => String(c || "").trim());
+          const isEpaHeader = headerRow0.some(h => h.includes("本次受評學員") || h.includes("EPA評核日期"));
+          const isExamHeader = headerRow1.some(h => h === "名稱" || h === "成績") || headerRow0.some(h => h === "名稱" || h === "成績");
+
+          if (isEpaHeader) {
+            const joinedHeader = headerRow0.join(" ");
+            const isEpa2 = file.name.toUpperCase().includes("EPA2") || joinedHeader.includes("EPA_2") || joinedHeader.includes("接受處方並確認");
+            const type = isEpa2 ? "epa2" : "epa1";
+            const itemNames = EPA_ITEMS[type];
+            let fileAdded = 0;
+
+            for (let i = 1; i < rows.length; i++) {
+              const r = rows[i];
+              const name = normalizeImportedName(r[3]);
+              if (!name) continue;
+              ensureStudentShape(name);
+
+              const rawDate = excelDateToStr(r[2]).slice(0, 10);
+              const evaluator = String(r[1] || "").trim().split("@")[0];
+              const levelFull = String(r[12] || "").trim();
+              const overallFeedback = String(r[13] || "").trim();
+              const items = [
+                { name: itemNames[0], rating: String(r[4] || "").trim(), comment: String(r[5] || "").trim() },
+                { name: itemNames[1], rating: String(r[6] || "").trim(), comment: String(r[7] || "").trim() },
+                { name: itemNames[2], rating: String(r[8] || "").trim(), comment: String(r[9] || "").trim() },
+                { name: itemNames[3], rating: String(r[10] || "").trim(), comment: String(r[11] || "").trim() }
+              ];
+
+              // Deduplication check
+              const isDup = appData[name][type].some(existing =>
+                (existing.evaluator || "") === evaluator &&
+                (existing.levelFull || existing.level || "") === (levelFull || shortLevel(levelFull)) &&
+                (existing.overallFeedback || "") === overallFeedback &&
+                ((existing.items && existing.items[0] && existing.items[0].comment) || "") === (items[0].comment || "")
+              );
+              if (isDup) {
+                skippedDup++;
+                continue;
+              }
+
+              appData[name][type].push({
+                date: rawDate,
+                manualDate: "",
+                evaluator,
+                level: shortLevel(levelFull),
+                levelFull,
+                overallFeedback,
+                items
+              });
+              addedEpa++;
+              fileAdded++;
+            }
+            logs.push(`✅ ${file.name}（${type.toUpperCase()}）：新增 ${fileAdded} 筆`);
+          } else if (isExamHeader) {
+            const startIdx = headerRow1.some(h => h === "成績") ? 2 : 1;
+            const subj = detectExamSubject(file.name, headerRow0[0]);
+            if (!subj) {
+              logs.push(`⚠️ ${file.name}：無法判斷測驗科目（請確認檔名包含 1~4 或科目關鍵字）`);
+              continue;
+            }
+            let fileAdded = 0;
+            for (let i = startIdx; i < rows.length; i++) {
+              const r = rows[i];
+              const name = normalizeImportedName(r[1]);
+              if (!name) continue;
+              const score = parseFloat(r[4]);
+              if (isNaN(score)) continue;
+              ensureStudentShape(name);
+              if (!appData[name].exams[subj]) appData[name].exams[subj] = [];
+
+              const status = String(r[5] || "").trim() || (score >= 80 ? "及格" : "不及格");
+              const start = excelDateToStr(r[6]);
+              const duration = String(r[8] || "").trim();
+              const attempt = parseInt(r[9]) || (appData[name].exams[subj].length + 1);
+
+              const isDup = appData[name].exams[subj].some(ex =>
+                Number(ex.score) === score && (ex.start || "") === start && start !== ""
+              );
+              if (isDup) {
+                skippedDup++;
+                continue;
+              }
+
+              appData[name].exams[subj].push({ score, status, start, duration, attempt });
+              addedExam++;
+              fileAdded++;
+            }
+            logs.push(`✅ ${file.name}（${subj}）：新增 ${fileAdded} 筆`);
+          } else {
+            logs.push(`⚠️ ${file.name}：格式未辨識，已略過`);
+          }
+        } catch (err) {
+          logs.push(`❌ ${file.name}：讀取失敗（${err.message}）`);
+        }
+      }
+
+      evt.target.value = "";
+      refreshAllUI();
+      if (addedEpa > 0 || addedExam > 0) {
+        await pushAllToCloud();
+      }
+      if (statusBox) {
+        statusBox.textContent = logs.join("\n") + `\n\n總計：新增 EPA ${addedEpa} 筆、筆試 ${addedExam} 筆（自動略過重複 ${skippedDup} 筆）`;
+      }
     }
 
     // Boot
