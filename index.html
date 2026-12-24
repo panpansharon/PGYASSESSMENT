@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>藥學學員評核總覽（雲端同步版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    .stage-line { position: absolute; top: 20px; left: 10%; right: 10%; height: 3px; background: #e2e8f0; z-index: 0; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-lg">Rx</div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 leading-tight">藥學學員評核總覽</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span id="cloudStatusDot" class="inline-block w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="cloudStatusText">雲端連線準備中...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="syncNowBtn" onclick="syncFromCloud()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+          重新整理雲端
+        </button>
+        <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
+          <button id="tabDisplay" onclick="switchView('display')" class="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition">
+            學員展示
+          </button>
+          <button id="tabAdmin" onclick="switchView('admin')" class="px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+            後台管理
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+
+    <!-- ==================== DISPLAY VIEW ==================== -->
+    <section id="viewDisplay" class="space-y-6">
+
+      <!-- Student Selector Bar -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 no-print">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="prevStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="上一位">
+            ◀
+          </button>
+          <select id="studentSelect" onchange="selectStudent(this.value)" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[160px]"></select>
+          <button onclick="nextStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="下一位">
+            ▶
+          </button>
+          <span id="studentBadges" class="flex flex-wrap items-center gap-1.5 ml-2"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="window.print()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">
+            列印 / 匯出 PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Print Title -->
+      <div class="hidden print:block mb-4">
+        <h2 id="printStudentName" class="text-2xl font-bold text-slate-900"></h2>
+      </div>
+
+      <!-- Learning Progress Bar (調劑 / 外用 / 覆核 / 發藥 / 急診) -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-bold text-slate-800">學習進度條</h2>
+          <span class="text-xs text-slate-400 no-print">點擊圓圈切換狀態（未開始 / 進行中 / 已完成），下方可直接手填日期並自動同步雲端</span>
+        </div>
+        <div class="relative">
+          <div class="stage-line"></div>
+          <div id="progressBarContainer" class="relative z-10 grid grid-cols-5 gap-2"></div>
+        </div>
+      </div>
+
+      <!-- Row 1: Exams (Scores directly, NO bar chart) -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-slate-900">筆試測驗成績</h2>
+          <span class="text-xs text-slate-400">80 分為及格標準</span>
+        </div>
+        <div id="examCardsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- Row 2: EPA1 & EPA2 Side-by-Side -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div id="epa1SummaryCard" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm"></div>
+        <div id="epa2SummaryCard" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm"></div>
+      </div>
+
+      <!-- Row 3: Qualitative Feedback -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 class="text-base font-bold text-slate-900">EPA 細項與教師質性回饋</h2>
+          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 no-print">
+            <button data-filter="all" onclick="setFeedbackFilter('all')" class="fb-filter-btn px-3 py-1 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm">全部</button>
+            <button data-filter="epa1" onclick="setFeedbackFilter('epa1')" class="fb-filter-btn px-3 py-1 text-xs font-semibold rounded-md text-slate-600">EPA1 門診處方評估</button>
+            <button data-filter="epa2" onclick="setFeedbackFilter('epa2')" class="fb-filter-btn px-3 py-1 text-xs font-semibold rounded-md text-slate-600">EPA2 門診處方藥品交付</button>
+          </div>
+        </div>
+        <div id="feedbackContainer" class="space-y-4"></div>
+      </div>
+
+    </section>
+
+    <!-- ==================== ADMIN VIEW ==================== -->
+    <section id="viewAdmin" class="hidden space-y-6">
+
+      <!-- Cloud Sync Control Card -->
+      <div class="bg-white rounded-xl border border-indigo-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Google Sheets 雲端同步控制</h2>
+          <p class="text-xs text-slate-500 mt-1">採用「一位學員一列」結構儲存至 Google 試算表（StudentsDB），避免單格 50,000 字元上限。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="pushAllToCloud()" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition">
+            上傳本機資料至雲端（首次必按）
+          </button>
+          <button onclick="syncFromCloud()" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            從雲端重新抓取
+          </button>
+          <button onclick="exportJSON()" class="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            匯出 JSON 備份
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- Add EPA Form -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-base font-bold text-slate-900 mb-4">手動新增 EPA 評核</h3>
+          <form id="addEpaForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">學員姓名（可輸入新學員）</label>
+                <input id="epaStudentInput" list="studentDatalist" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="例如：林蓁均" />
+                <datalist id="studentDatalist"></datalist>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">EPA 項目</label>
+                <select id="epaTypeInput" onchange="renderEpaSubItemsForm()" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                  <option value="epa1">EPA1 門診處方評估</option>
+                  <option value="epa2">EPA2 門診處方藥品交付</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">信賴等級</label>
+                <select id="epaLevelInput" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                  <option value="Level 2a_教師在旁逐步協助">Level 2a_教師在旁逐步協助</option>
+                  <option value="Level 2b_教師在旁必要時協助">Level 2b_教師在旁必要時協助</option>
+                  <option value="Level 3a_教師事後全面確認">Level 3a_教師事後全面確認</option>
+                  <option value="Level 3b_教師事後重點確認">Level 3b_教師事後重點確認</option>
+                  <option value="Level 3c_必要時請教師確認" selected>Level 3c_必要時請教師確認</option>
+                  <option value="Level 4_獨立執行">Level 4_獨立執行</option>
+                  <option value="Level 5_可指導他人">Level 5_可指導他人</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">手填日期（選填）</label>
+                <input id="epaManualDateInput" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="例如：2026-12-24" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">評核教師帳號（選填）</label>
+              <input id="epaEvaluatorInput" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="例如：teacher01" />
+            </div>
+            <div id="epaSubItemsFormContainer" class="space-y-2 pt-2 border-t border-slate-100"></div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">整體具體建議</label>
+              <textarea id="epaOverallFeedbackInput" rows="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="輸入給學員的 1-3 項具體建議..."></textarea>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+              新增 EPA 評核並同步雲端
+            </button>
+          </form>
+        </div>
+
+        <!-- Add Exam Form & File Import -->
+        <div class="space-y-6">
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-4">手動新增筆試成績</h3>
+            <form id="addExamForm" class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">學員姓名</label>
+                  <input id="examStudentInput" list="studentDatalist" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="例如：林蓁均" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">測驗科目</label>
+                  <select id="examSubjectInput" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                    <option value="1 多劑量、藥包機裸錠">1 多劑量、藥包機裸錠</option>
+                    <option value="2 A~M排裝藥品資訊">2 A~M排裝藥品資訊</option>
+                    <option value="3 N~Z排裝藥品資訊">3 N~Z排裝藥品資訊</option>
+                    <option value="4 冷藏藥品與特殊管理">4 冷藏藥品與特殊管理</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">分數</label>
+                  <input id="examScoreInput" type="number" step="0.1" min="0" max="100" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="例如：86.5" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 mb-1">結果</label>
+                  <select id="examStatusInput" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                    <option value="及格">及格</option>
+                    <option value="不及格">不及格</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                新增筆試成績並同步雲端
+              </button>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h3 class="text-base font-bold text-slate-900 mb-2">匯入 JSON 備份檔</h3>
+            <p class="text-xs text-slate-500 mb-3">可直接上傳先前匯出的 JSON 檔來合併／還原資料，並自動同步至雲端。</p>
+            <input id="jsonImportFile" type="file" accept=".json" onchange="handleJsonImport(event)" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Manage Records Table -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 class="text-base font-bold text-slate-900">目前學員紀錄管理</h3>
+          <button onclick="resetToDefaultData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
+            重設為初始 13 位學員資料
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-y border-slate-200">
+              <tr>
+                <th class="px-4 py-2.5">學員姓名</th>
+                <th class="px-4 py-2.5 text-center">筆試紀錄數</th>
+                <th class="px-4 py-2.5 text-center">EPA1 次數</th>
+                <th class="px-4 py-2.5 text-center">EPA2 次數</th>
+                <th class="px-4 py-2.5 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="adminStudentsTable" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <script>
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxCX6zPWCE2ze2NZP-fStEy5ltzT2lshllUZmPSmmrlX4g9lF85vTA-Z4TLUZGUO9zM/exec";
+    const STORAGE_KEY = "rx_epa_dashboard_v3";
+    const STAGES = ["調劑", "外用", "覆核", "發藥", "急診"];
+    const EXAM_SUBJECTS = [
+      "1 多劑量、藥包機裸錠",
+      "2 A~M排裝藥品資訊",
+      "3 N~Z排裝藥品資訊",
+      "4 冷藏藥品與特殊管理"
+    ];
+    const EPA_ITEMS = {
+      epa1: [
+        "I. 蒐集處方評估所需資訊與判讀",
+        "II. 確認處方合理性，形成用藥建議",
+        "III. 與處方醫師溝通討論用藥建議",
+        "IV. 追蹤疑義處方處理結果並完成紀錄"
+      ],
+      epa2: [
+        "I. 接受處方並確認處方的完整性",
+        "II. 辨識病人身份",
+        "III. 確認藥品與處方一致",
+        "IV. 指導用藥或轉介諮詢窗口"
+      ]
+    };
+
+    const INITIAL_DATA = {"崔品臻": {"exams": {}, "epa1": [], "epa2": [{"date": "2026-12-15", "evaluator": "patty80095", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "首次使用Januvia，能口頭訊問病人是否用過其他血糖藥，且提醒病人定時量測血糖很棒，如果能再確認病人是否知道低血糖的症狀及發生低血糖的處理方式會更好", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "能辨別正確處方箋，將其他單子還給病人；能確認處方完整性"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有請病人出示健保卡，並雙重確認姓名，請病人唸出自己的名字"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "有逐筆劃記並核對處方箋，圈出多劑量品項，並核對總藥袋筆數"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "3_超過預期表現", "comment": "首次使用Januvia，能善用藥袋上的資訊並劃記重點，衛教病人用法用量，隨餐或空腹服用皆可，且提醒病人定時量測血糖"}]}, {"date": "2026-12-21", "evaluator": "aflaxc77", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "都有立即歸還其他單據"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有確實確認病人姓名"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "會逐項劃記 確認與電腦處方一致"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "首次用藥 藥物衛教有確實做到提醒"}]}]}, "張桐嘉": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 39.2, "status": "不及格", "start": "2026-11-15 14:51:11", "duration": "19:53", "attempt": 1}, {"score": 68.8, "status": "不及格", "start": "2026-11-16 00:15:02", "duration": "19:41", "attempt": 2}, {"score": 90.0, "status": "及格", "start": "2026-11-16 10:01:12", "duration": "19:34", "attempt": 3}], "2 A~M排裝藥品資訊": [{"score": 86.0, "status": "及格", "start": "2026-11-15 14:24:19", "duration": "24:04", "attempt": 1}], "3 N~Z排裝藥品資訊": [{"score": 90.0, "status": "及格", "start": "2026-11-15 23:36:19", "duration": "26:38", "attempt": 1}], "4 冷藏藥品與特殊管理": [{"score": 64.8, "status": "不及格", "start": "2026-11-25 23:21:52", "duration": "42:11", "attempt": 1}]}, "epa1": [{"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "桐嘉覆核時 \n首次使用藥品不熟悉未點開藥典確認建議用法就要給他過了….\n有提醒不熟悉的就是要確認\n基本上覆核都有確實看診斷與過敏 重複用藥也有認真抓\n之前聽過幾次疑義處方電話溝通感覺也沒問題\n建議多看多熟悉才會變快\n目前尚可", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "不管是首次用或者以用過的都有確實看診斷跟過敏"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-17", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 過敏史點進去後，裡面的食品與不良反應格子，也要看，不要只單純看藥品過敏而已\n2.告知如果都是黑色字體或是慢2.3次了，代表病人以前用過，即使病人過敏紅燈有亮，也不用特別點進去看，因為以前都有用過;可以讓覆核速度再提升一點\n3. 遇到prolia 會查出上次使用何時，單一藥品系統知道如何調整查詢早於半年前的", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": ""}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-17", "evaluator": "patty80095", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "1. 可多熟悉近期缺貨、刪除品項，如在系統上看到新開立All-right，可從過去門診藥歷查詢是否用過Boca，並在覆核介面註記「首次使用」或「Boca缺貨改開All-right」\n2. 看到系統上的過敏記錄有紅色警示，即使當次處方無新開立藥物，也都應該點進去查看過敏記錄，確認過敏藥物的註記日期，依過敏史的註記日期及前次使用過該藥品的日期，評估有無再發生過敏反應的可能性", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "能判讀病人診斷，點進去藥物過敏記錄與當次開立藥品核對"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": "未觀察到疑義處方，因此未觀察到用藥建議"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "未觀察到疑義處方，因此未觀察到與處方醫師溝通"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "未觀察到疑義處方，因此未觀察到追蹤疑義處方處理結果"}]}, {"date": "2026-12-23", "evaluator": "shangshang3391", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "1.整體覆核流程沒有太大的問題，但本次評核學員在D台覆核，較多眼科及慢箋，未觀察到疑義處方及與診間溝通的部分。\n2.針對藥品開立天數的疑問，藥膏或眼藥水不入慢之處方基本上醫生會開7天，如果遇到開立一天的因其實實際不影響總量，可以與病人確認是否知道如何使用。\n需要比較注意的是不足28天入慢的藥品和水劑，天數是實際會影響發藥量的，需留意病患的藥品是否足夠。", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "能利用系統基本判讀病人診斷、過敏史、藥物劑量、重複用藥等資訊。遇顯示橘色或綠色的藥品能查詢藥歷備註藥品調整資訊。"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": "本次評核學員在D台覆核，較多眼科及慢箋，未觀察到疑義處方。"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "本次評核學員在D台覆核，較多眼科及慢箋，未觀察到疑義處方。"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "本次評核學員在D台覆核，較多眼科及慢箋，未觀察到疑義處方。"}]}], "epa2": []}, "張舒婷": {"exams": {}, "epa1": [{"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "本次未觀察到疑義處方溝通\n但平常觀察舒婷電話溝通沒有什麼問題\n大概就是淹水的時候要注意暫停聊天\n加速處理淹水", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "有確實確認首次用藥有的診斷 有確認是否有過敏"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": []}, "張芫睿": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 28.0, "status": "不及格", "start": "2026-11-11 22:45:49", "duration": "14:50", "attempt": 1}, {"score": 52.4, "status": "不及格", "start": "2026-11-15 14:28:21", "duration": "19:36", "attempt": 2}, {"score": 87.3, "status": "及格", "start": "2026-11-16 23:34:56", "duration": "19:50", "attempt": 3}], "2 A~M排裝藥品資訊": [{"score": 88.0, "status": "及格", "start": "2026-11-15 14:52:12", "duration": "21:45", "attempt": 1}, {"score": 0.0, "status": "不及格", "start": "2026-11-16 23:27:40", "duration": "00:09", "attempt": 2}], "3 N~Z排裝藥品資訊": [{"score": 88.0, "status": "及格", "start": "2026-11-16 23:02:05", "duration": "20:59", "attempt": 1}]}, "epa1": [{"date": "2026-12-10", "evaluator": "may840123", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "因重複用藥問題有在覆核系統註記dr sure，點選疑義處方註記重複用藥、藥師建議會比較完整", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "有依據系統提示檢核重複用藥。初次使用的藥品有確認適應症是否適當（nexium)"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "2_符合預期表現", "comment": "有清楚提出問題（藥品餘藥量尚有19天）"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "清除向醫生確定是否修改處方"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "2_符合預期表現", "comment": "有在覆核欄位註記醫師確認"}]}, {"date": "2026-12-17", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 剛剛好遇到一個病人藥品幾乎入慢但是僅有一個藥不入，請學員嘗試打電話跟診間確認，電話中會報病人病歷號進行身份確認,溝通上沒特別問題", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "橘色字體的藥品知道如何查看；知道Soap,等系統如何操作"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-17", "evaluator": "patty80095", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "有修改劑量或頻次的橘色字體藥品，能仔細的記錄修改了什麼很棒，但可以判斷一下藥品是否為病人常規、長期使用的藥物，藥師註記只需記錄發藥藥師需要的資訊即可。\n例如：急診曾經stat使用，本次門診QD使用，可以註記門診new add，而不是stat>QD", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "能熟悉系統操作，判讀病人診斷、過敏；，看到有修改頻次或劑量的橘色字體藥品，能知道要操作系統查看單一藥品藥歷，並在藥師註記寫上修改了什麼"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "2_符合預期表現", "comment": "系統檢視發現重複用藥，能操作系統查看重複了什麼藥品、多少天數，評估重複天數是否在合理範圍"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "能禮貌與診間醫生溝通，清楚的表明哪些藥品有發現重複用藥的問題，與處方醫師確認是否仍要開立或要刪除"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "2_符合預期表現", "comment": "發現重複用藥，與診間聯絡後醫師決定刪除重複藥品，能於系統操作記錄「回診間」、「疑義處方-重複用藥」，並在藥袋上註記「請回診」，告知發藥藥師疑義處方溝通結果"}]}, {"date": "2026-12-21", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 學員覆核小心手會伸進藥袋裡面將藥品翻面\n2. 學員覆核速度在同屆中算積極且快速\n3. 若改藥從tonvasca換fenolip也會註記", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "系統操作看soap、藥歷都沒有問題"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": []}, "李映萱": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 6.3, "status": "不及格", "start": "2026-12-22 17:53:04", "duration": "02:55", "attempt": 1}], "2 A~M排裝藥品資訊": [{"score": 28.0, "status": "不及格", "start": "2026-12-22 20:51:51", "duration": "01:43", "attempt": 1}]}, "epa1": [], "epa2": [{"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1.觀察期間發藥穩紮穩打，沒有出什麼問題\n2.都會詢問病人都會使用嗎", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "收到處方後會將收據與檢查單張還給病人"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "還給病人資料的同時，會同時詢問病人名字"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "會做處方筆數畫記，但是沒有畫多劑量或是多劑型"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "建議教病人如何閱讀藥袋資訊\n讓病人看完有問題再回來問\n不用一頁一頁一個字一個字念給病人聽", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "有立即歸還病人非處方箋的單據"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有確實跟病人確認姓名"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "都有逐項確認藥品正確性"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "有善用藥袋資訊與病人衛教"}]}, {"date": "2026-12-17", "evaluator": "patty80095", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "建議能善用藥袋資訊，衛教時除了口述外也能邊用筆劃記藥袋上的重點資訊(用法用量、注意事項)，加深病人的記憶，也讓病人回家後忘記如何使用時，能清楚的知道藥袋上的重點資訊在哪裡", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "能辨別正確處方箋，將其他單子還給病人，同領藥號多張處方箋也都能確實收下"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "能核對處方箋及健保卡的姓名，並請病人唸出名字，雙重口頭確認"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "能逐項確認藥品與藥袋，拿取冰箱藥時能禮貌告知暫離發藥窗口"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "首次用藥能確實衛教病人用法用量，肌肉鬆弛劑常見的嗜睡副作用也能提醒病人注意"}]}]}, "林蓁均": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 8.5, "status": "不及格", "start": "2026-10-13 22:16:44", "duration": "02:36", "attempt": 1}, {"score": 0.0, "status": "不及格", "start": "2026-10-13 22:19:58", "duration": "00:05", "attempt": 2}], "2 A~M排裝藥品資訊": [{"score": 62.0, "status": "不及格", "start": "2026-10-13 22:22:28", "duration": "12:02", "attempt": 1}, {"score": 90.0, "status": "及格", "start": "2026-12-22 20:40:44", "duration": "10:22", "attempt": 2}], "3 N~Z排裝藥品資訊": [{"score": 46.0, "status": "不及格", "start": "2026-10-14 20:08:01", "duration": "12:28", "attempt": 1}, {"score": 92.0, "status": "及格", "start": "2026-12-22 20:51:13", "duration": "09:32", "attempt": 2}], "4 冷藏藥品與特殊管理": [{"score": 78.0, "status": "不及格", "start": "2026-12-22 21:01:05", "duration": "05:55", "attempt": 1}, {"score": 83.6, "status": "及格", "start": "2026-12-22 21:09:01", "duration": "08:11", "attempt": 2}]}, "epa1": [{"date": "2026-12-14", "evaluator": "aflaxc77", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "剛好沒有觀察到疑義處方與醫師溝通的情形\n目前覺得她覆核還可以沒有什麼大問題\n建議熟悉藥品用法可以加快覆核速度", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "基本診斷 腎功能過敏都有看"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": [{"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "不管是不是管制藥品\n本來就是要每一筆都看好才交付給病人\n最基本的就是不能給錯\n所有流程都需要更熟悉", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "1_不符預期表現", "comment": "有立即歸還非處方箋的單據\n但是病人改藥流程與病人溝通的不夠流暢\n從找藥歷看很久 看完才找藥袋（其實藥袋上就有寫）\n後續跟病人說明回診改藥流程表達不清\n要改的處方箋還沒還給病人…"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "都有跟病人確認名字跟關係"}, {"name": "III. 確認藥品與處方一致", "rating": "1_不符預期表現", "comment": "遇到當筆中有多筆管制藥品刪除\n未確認處方與電子處方就交付給病人\n才在擔心自己有沒有給對筆"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 遇到一筆藥袋上面有蓋DC畫單印章，有將該筆藥品撕下，並且點掉垃圾桶；還有跟病人解釋原因", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "只收當次處方，其他東西不收"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "會詢問病人大名，確認健保卡名字"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "會看處方與藥袋內容物是否正確，但是沒特別看到畫記"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "4_未觀察", "comment": ""}]}]}, "簡妤倢": {"exams": {}, "epa1": [{"date": "2025-12-21", "evaluator": "patty80095", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "應再注意系統是否有重複警示，有重複警示應查找系統檢核到什麼藥有重複、重複幾天，以評估重複用藥合理性，並在覆核系統記錄評估結果", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "能熟悉系統基本操作，查看藥物過敏史，是否為首次用藥或是出院帶藥曾使用過；修改過頻次、劑量的橘色字體藥品，也能確認處方合理性，並記錄於覆核系統"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": "未觀察到疑義處方，未觀察到用藥建議"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "未觀察到疑義處方，未觀察到與處方醫生討論用藥建議"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "未觀察到疑義處方，未觀察到追蹤疑義處方處理結果"}]}, {"date": "2026-12-21", "evaluator": "aflaxc77", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "長效針劑都有看都有好好寫備注\n覆核可以更加快速度", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "基本處方判讀 首次用藥都有看"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-21", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "觀察過程沒遇到問題，平平順順的覆核", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "系統操作上沒問題，遇到新開立的藥品也會做確認"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": [{"date": "2026-12-22", "evaluator": "shangshang3391", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "1.整體發藥流程沒有什麼太大的問題，流程還算流暢。\n2.剛好觀察期間有一張管藥處方箋與一般處方箋收到一起了，但其實其他張管藥處方箋都有分開收，但這張不小心忘記了，之後再小心注意一下即可。", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "能辨別收取正確處方籤並將其他單子還給病人"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有雙重確認病患身分，口頭回答、健保卡及處方籤名字一致"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "逐筆確認藥袋及藥品一致，以目視確認處方箋上是否有該藥品，最後有確認處方籤的總筆數"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "遇首次用藥能主動以藥袋上的資訊給予病患用藥指導或主動詢問病人是否瞭解如何使用"}]}]}, "簡逸賢": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 78.3, "status": "不及格", "start": "2026-08-11 22:58:59", "duration": "20:05", "attempt": 1}, {"score": 81.4, "status": "及格", "start": "2026-08-11 23:20:07", "duration": "20:09", "attempt": 2}], "2 A~M排裝藥品資訊": [{"score": 90.0, "status": "及格", "start": "2026-08-12 23:18:20", "duration": "22:32", "attempt": 1}], "3 N~Z排裝藥品資訊": [{"score": 94.0, "status": "及格", "start": "2026-08-12 23:41:59", "duration": "26:00", "attempt": 1}], "4 冷藏藥品與特殊管理": [{"score": 76.0, "status": "不及格", "start": "2026-08-17 23:57:00", "duration": "30:44", "attempt": 1}, {"score": 94.0, "status": "及格", "start": "2026-08-18 00:28:15", "duration": "12:26", "attempt": 2}]}, "epa1": [{"date": "2026-12-09", "evaluator": "ruler1202", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "1.發現Teiria 過敏，但還是轉頭詢問幹部這個是不是要打電話。\n2.發現整外病人首次使用keppra無相關適應症，也還是要轉頭詢問幹部要不要打電話。\n3.致電診間溝通詢問疑義處方時，可以先想好建議內容及如何跟醫師請教溝通，不是只有把問題告知診間而已。", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "病人先前使用nsaid過敏，本日開新開立teiria gel,有確實點開過敏記錄查詢。"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "may840123", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "有固定施打頻率的藥品，因檢核上次施打時間，註記於系統上作為有檢核的紀錄", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "", "comment": "有依據系統提示檢核是否有重複用藥"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "1. 看系統操作沒問題\n2. 但是不會主動去看，都要老師用問的；評核當下遇到okedi針劑，學員並無主動去查看上次施打什麽時候，直接口頭詢問多久打一次也不知道；告知一個月打一次，才操作去看藥例紀錄", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "請他操作系統知道怎麼看之前的藥歷史"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": []}, "蔡瑜軒": {"exams": {}, "epa1": [{"date": "2026-12-10", "evaluator": "may840123", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "學員在D號台，多數藥袋都是慢性處方用藥，可以練習提升覆核速度（分享教室個人的覆核檢核點作為參考）", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "詢問後知道系統呈現的黑色橘色綠色字體代表的意思"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "may840123", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "學員有在藥師覆核欄位註記「藥膏改口服」，但提醒學員要點選疑義處方註記重複用藥後選取藥師建議會更完整", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "有依據系統提示點選重複用要檢核"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "2_符合預期表現", "comment": "有發現NSAID 重複用藥"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "有清楚跟診間告知上次開立酸痛藥膏的日期並確認這次是否需要調整處方"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "2_符合預期表現", "comment": "有在藥師覆核欄位註記"}]}, {"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 評核期間系統操作沒問題\n2. 不知道是前面學過忘記，還是沒教過，很多細小的問題也會突然提問；比如：要怎麼看電話保留有沒有被接走", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "看到重複用藥會特別去看；遇到跳橘色的，會特別點進去看改變的用法"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "2_符合預期表現", "comment": "看到新開立 vemlidy 會點進Soap確認有HBV感染"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "先說明自己是門診，然後哪位別人，再提出問題Kary重複用藥，餘藥量14天，是否確定要開立，並且會key aabbcc"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-15", "evaluator": "patty80095", "level": "Level 2b", "levelFull": "Level 2b_教師在旁必要時協助", "overallFeedback": "應再注意管制藥品開立的天數、適應症是否正確，有疑義者應與醫師確認是否為癌末安寧病人，並將詢問確認之結果記錄於覆核系統", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "能熟悉系統操作，查看綠色字體藥物是否為首次使用，或是院外曾經使用過；未能發現癌症病人的口服管制藥品天數開立28天"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "未能發現癌症病人的口服管制藥品天數開立28天"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "1_不符預期表現", "comment": "未能發現癌症病人的口服管制藥品天數開立28天，未與醫師確認是否為癌末安寧病人需要28天管制藥品"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "1_不符預期表現", "comment": "未能發現癌症病人的口服管制藥品天數開立28天，未與醫師確認是否為癌末安寧病人需要28天管制藥品"}]}], "epa2": [{"date": "2026-12-22", "evaluator": "shangshang3391", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "1.這次觀察下來基本發藥流程沒有什麼太大的問題，只是看得出來還是有點生疏，與病人衛教首次用藥的時候除了用法頻率，還可以參考藥袋上的注意事項針對重點提醒病人注意，再熟練一陣子應該會更上手。\n2.核對藥品時有畫記處方箋的數量處核對，建議如果遇到多劑量的藥品可以將劑量畫記提醒自己要多看幾眼。", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "能辨別收取正確處方籤並將其他單子還給病人"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有雙重確認病患身分，口頭回答、健保卡及處方籤名字一致"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "逐筆畫記處方箋數量處，確認處方箋和藥袋及藥品一致，遇冰箱藥要拿取時會告知病人，最後有確認總筆數"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "遇首次用藥能主動向病患說明此次新開之藥品，利用藥袋上的資訊給予病患用藥指導。"}]}]}, "陳妤柔": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 23.5, "status": "不及格", "start": "2026-10-11 22:16:41", "duration": "06:52", "attempt": 1}], "2 A~M排裝藥品資訊": [{"score": 40.0, "status": "不及格", "start": "2026-10-13 21:41:19", "duration": "14:30", "attempt": 1}], "3 N~Z排裝藥品資訊": [{"score": 34.0, "status": "不及格", "start": "2026-10-27 11:06:19", "duration": "12:08", "attempt": 1}]}, "epa1": [{"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "本次未觀察疑義處方的溝通過程\n妤柔覆核時都有確實注意是否有過敏\n目前觀察下來步驟還算有確實做到\n建議多看多熟悉藥品用法\n可以加快覆核速度", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "首次用藥有確實確認診斷與用法合理性"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 學員使用藥歷查照沒有問題\n2. 遇到betmiga 25 老師順口考藥品健保規範，學員答1個月1盒；老師回覆這樣回答不完全正確，應該是1# 1天才對，若開立1# bid 14天，這樣也會給一盒，但是其實不符合規範", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "首次使用跟橘色的都會點進去看"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-14", "evaluator": "patty80095", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 發現調劑錯誤，應告知調劑藥師本人，並兩兩核對確認換成正確品項、數量，建議可在系統上做記錄，以利統計調劑錯誤類型，進行系統性調整", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "能確認首次用藥是否有合理適應症，系統有藥物過敏紀錄也能流暢操作系統確認當次處方有無開立曾發生過敏的藥物"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": "能確認處方合理性，但未觀察到是否發現疑義處方"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "未觀察到是否發現疑義處方，亦未觀察與處方藥師討論用藥建議"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "未觀察到是否發現疑義處方，亦未觀察到追蹤及處理結果"}]}, {"date": "2026-12-21", "evaluator": "aflaxc77", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "Nsaid 都有確認藥歷有無重複\n覆核看起來沒什麼問題\n沒有觀察到疑義處方電話溝通\n建議熟悉藥品用法 可以加快速度", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "首次用藥有確認診斷 小孩體重"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}], "epa2": []}, "陳宜靖": {"exams": {}, "epa1": [{"date": "2026-10-28", "evaluator": "aflaxc77", "level": "Level 2a", "levelFull": "Level 2a_教師在旁逐步協助", "overallFeedback": "對於覆核流程相當不熟悉\n覆核首次用藥要確實看診斷與用法\n接電話時同樣的問題被問到第二次第三次還是會轉頭問旁邊的人 沒有自己思考剛剛其實被問過了\n建議寫筆記記錄自己常常忘記的部分", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "發現首次用藥完全沒有看有無診斷 也沒有點lis 看血檢報告"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "提醒他病人首次用藥要看診斷或血檢報告\n講了也沒有想去找那一筆回來重看"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "1_不符預期表現", "comment": "發現藥物過敏卻只有註記醫師開立過敏藥物沒有打電話跟醫師確認"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "1_不符預期表現", "comment": "每一步都需要旁邊有人指導做法 流程相當不熟悉"}]}, {"date": "2026-10-30", "evaluator": "patty80095", "level": "Level 2b", "levelFull": "Level 2b_教師在旁必要時協助", "overallFeedback": "對於首次使用藥物的適應症、劑量合理性應再熟悉，且應熟悉如何操作網路藥典查詢藥品的合理使用劑量範圍", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "首次使用藥物DDAVP，劑量5 tab QN，未操作系統查看網路藥典，查詢本次看診適應症開立的初始劑量是否適當，有無超過當日極量"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "依照網路藥典，夜尿建議的DDAVP初始劑量為0.1mg at bedtime，未發現夜尿患者首次使用DDAVP 0.5mg (5 tab)的使用劑量疑義"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "未發現夜尿患者首次使用DDAVP 0.5mg (5 tab)的使用劑量疑義，因此未觀察與醫生溝通討論劑量建議"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "未發現夜尿患者首次使用DDAVP 0.5mg (5 tab)的使用劑量疑義，因此未觀察到追蹤疑義處方處理及評估記錄"}]}, {"date": "2026-11-10", "evaluator": "aflaxc77", "level": "Level 2a", "levelFull": "Level 2a_教師在旁逐步協助", "overallFeedback": "發現經過一兩週的覆核進步幅度不大\n對於流程會比較執著問為什麼要這樣做\n但是幹部解釋過後好像還是沒有理解\n對於流程仍然沒有辦法照做\n建議要加強教學 \n對藥品要多看加強熟悉度才有辦法勝任覆核的崗位", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "沒有審核到重複用藥 三天前才開類似的藥品"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "講過要注意健保給付的藥品仍然不熟悉規定"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "1_不符預期表現", "comment": "與診間溝通改藥還藥流程仍然不熟悉\n未使用印章導致該詳細記錄的資訊沒有記錄\n把病人還藥的品相寫錯"}]}, {"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "1. 過敏跳紅字會點進去看\n2. 遇到一筆處方全部首次使用，學員先點開藥歷後也沒有再多點什麼，就又切回覆核頁面直接點確認。直接詢問學員切去藥歷看什麼，怎麼做出此筆處方合理的判斷；學員回答看藥歷是為了看有沒有其他藥品換成pantoloc，然後最後處方合理的原因是因為胃腸肝膽科開立。但是比較正確的方式應該為先看適應症診斷，沒有再看SOAP，而不是最先看藥歷，再從科別判斷；明明診斷就有寫了", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "系統操作沒問題，會點藥歷看打針使用記錄"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "如下2.所說"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "沒有觀察到疑義處方與醫師通話\n宜靖覆核時看藥歷 沒有看的很完全\n有些其實是換藥當成新開立\n建議多看多熟悉藥品用法\n才能加快速度不用一直讓人救", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "有確認診斷與過敏"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-17", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "本次無", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "2_符合預期表現", "comment": "看到全首次使用的，知道如何去住院系統查詢出院帶藥；醫師key藥品備註知道怎麼看：整個都是橘色的也是"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": ""}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-17", "evaluator": "patty80095", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "應再多注意系統檢核到的重複用藥警示，並找出是其他科別還是雲端藥歷有重複了什麼藥、餘藥剩幾天，以評估重複用藥合理性", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "未能注意到系統上Pravafen有重複用藥警示"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "2_符合預期表現", "comment": "經評核藥師提醒後能操作系統找出重複用藥，發現其他科醫師已經有開立Fenolip，評估同時使用Pravafen與Fenolip，Fenofibrate劑量會超過單日極量"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "能打電話提醒醫師，病人已在其他科門診領過Fenolip，與處方醫師說明Pravafen為複方藥物，當中也有同成分的Fenofibrate，Fenolip與Pravafen同時使用的話Fenofibrate會超過單日極量"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "2_符合預期表現", "comment": "能在藥袋上蓋「請回診」印章，告知發藥藥師病人需要回診改單方statin"}]}, {"date": "2026-12-21", "evaluator": "shangshang3391", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1.當Medispan 跳重複用藥時可將滑鼠游標移至該藍色「重」字的圈圈，確認該警示內容。當警示內容為XX藥與XX藥有重複，表示系統有檢核到同一藥品有重複開立，此時應該點入該藥品的院內碼來看該藥品上次是什麼時候開立的，才能準確查到同一個藥品是何時有重複開立，而不是點藥歷查之前其他科別的藥品，結果反而漏掉今天看診的處方。", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "能利用系統當診資訊和藥歷，基本判讀病人診斷、新開立藥品之適應症和更改頻率之藥品異動等資訊，但medispan跳的重複用藥警示再判讀上還需加強。"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "1_不符預期表現", "comment": "有一筆三個藥Medispan 都跳重複用藥，但沒有抓出該筆疑義處方，檢核時點入藥歷看了近一個月其他科別沒有重複開立認為無重複，但這筆的狀況為同一天同一科別開了不同筆一樣天數一樣用法的三個藥品。"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "2_符合預期表現", "comment": "與診間聯繫，表達該筆重複用藥問題，確認會DC此筆重複開立之藥品"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "2_符合預期表現", "comment": "有於覆核系統點選註記AABBCC"}]}, {"date": "2026-12-21", "evaluator": "patty80095", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "1. 覆核到需依腎功能調整劑量的藥物(例如：抗生素)，應再多注意是否有抽測評估腎功能的lab data，並依腎功能評估當次開立的藥物劑量、頻次合理性\n2. 發現系統有重複用藥警示，能正確操作系統查看什麼藥物重複、重複多少天數，評估重複用藥合理性並記錄在覆核系統", "items": [{"name": "I. 蒐集處方評估所需資訊與判讀", "rating": "1_不符預期表現", "comment": "未注意到開立使用Amoxicillin的病人，有無腎功能lab data，經評核藥師提醒後能正確操作系統，查看網路藥典的腎功能建議，評估抗生素的劑量、頻次"}, {"name": "II. 確認處方合理性，形成用藥建議", "rating": "4_未觀察", "comment": "未發現疑義處方，未觀察到有疑義者形成用藥建議"}, {"name": "III. 與處方醫師溝通討論用藥建議", "rating": "4_未觀察", "comment": "未發現疑義處方，未觀察到與醫師討論用藥建議"}, {"name": "IV. 追蹤疑義處方處理結果並完成紀錄", "rating": "4_未觀察", "comment": "未發現疑義處方，未觀察追蹤疑義處方處理結果"}]}], "epa2": []}, "陳柏勳": {"exams": {}, "epa1": [], "epa2": [{"date": "2026-12-10", "evaluator": "b313106028", "level": "Level 3c", "levelFull": "Level 3c_必要時請教師確認", "overallFeedback": "1. 觀察期間穩扎穩打，該衛教的都有跟病人做確認是否會使用", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "會收當次該收的處方"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有問病人大名，會看健保卡，會核對身份"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "沒有看到處方畫記，但是給病人藥品前會再次確認系統，也會計算總筆數是否跟系統上一樣，然後紙本處方部分會用手點"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "4_未觀察", "comment": ""}]}, {"date": "2026-12-10", "evaluator": "aflaxc77", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "建議教學病人閱讀藥袋資訊\n不需要一個一個講\n加強對藥品熟悉度 以利衛教病人", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "有立即歸還非處方箋的單據"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有確實確認病人姓名"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "因為左撇子不方便畫記\n但柏勳都有確實確認藥品與處方相符\n有看兩次"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "有善用藥袋資訊為教病人"}]}]}, "高瑋瞳": {"exams": {"1 多劑量、藥包機裸錠": [{"score": 44.1, "status": "不及格", "start": "2026-10-13 09:27:42", "duration": "20:01", "attempt": 1}, {"score": 59.7, "status": "不及格", "start": "2026-10-13 10:43:58", "duration": "20:02", "attempt": 2}, {"score": 73.3, "status": "不及格", "start": "2026-10-14 09:13:08", "duration": "20:01", "attempt": 3}, {"score": 78.3, "status": "不及格", "start": "2026-10-14 09:40:57", "duration": "20:01", "attempt": 4}], "2 A~M排裝藥品資訊": [{"score": 20.0, "status": "不及格", "start": "2026-10-19 21:58:18", "duration": "09:40", "attempt": 1}, {"score": 86.0, "status": "及格", "start": "2026-10-19 22:26:15", "duration": "10:42", "attempt": 2}], "3 N~Z排裝藥品資訊": [{"score": 48.0, "status": "不及格", "start": "2026-10-20 07:36:50", "duration": "08:31", "attempt": 1}]}, "epa1": [], "epa2": [{"date": "2026-12-15", "evaluator": "patty80095", "level": "Level 3b", "levelFull": "Level 3b_教師事後重點確認", "overallFeedback": "首次使用麻醉止痛類管制藥品，能正確指導病人使用劑量頻次和紀錄表填寫方式，可再多熟悉癌症病人的管制藥品開立天數，在交付藥品的同時也應注意是否有疑義處方", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "能辨別正確處方箋，將其他單子歸還給病人，收下所有當次處方箋(一般箋、管制藥品處方箋)，且確認處方完整性"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "能請病人出示證件、唸出名字，並核對處方箋姓名"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "能逐筆核對藥品、藥袋，並劃記處方箋核對；經EPA評核教師提醒發現癌症病人Codeine開立28天，能先禮貌告知需與醫師作確認並請病人稍等，再聯繫處方醫師確認是否為癌末安寧病人需開立較大天數管制藥品"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "能善用藥袋資訊，衛教病人藥品使用劑量頻次"}]}, {"date": "2026-12-21", "evaluator": "aflaxc77", "level": "Level 4", "levelFull": "Level 4_獨立執行", "overallFeedback": "有跟瑋瞳說建議教病人如何閱讀藥袋資訊\n不需要一個字一個字念給病人聽", "items": [{"name": "I. 接受處方並確認處方的完整性", "rating": "2_符合預期表現", "comment": "有確實立即歸還其他單據"}, {"name": "II. 辨識病人身份", "rating": "2_符合預期表現", "comment": "有確實確認病人姓名"}, {"name": "III. 確認藥品與處方一致", "rating": "2_符合預期表現", "comment": "有確實逐項核對"}, {"name": "IV. 指導用藥或轉介諮詢窗口", "rating": "2_符合預期表現", "comment": "首次用藥有確實依照藥袋衛教"}]}]}};
+
+    let appData = {};
+    let currentStudent = "";
+    let feedbackFilter = "all";
+
+    function setCloudStatus(state, text) {
+      const dot = document.getElementById("cloudStatusDot");
+      const txt = document.getElementById("cloudStatusText");
+      if (!dot || !txt) return;
+      dot.className = "inline-block w-2 h-2 rounded-full " + (
+        state === "ok" ? "bg-emerald-500" :
+        state === "syncing" ? "bg-amber-400 animate-pulse" :
+        state === "error" ? "bg-rose-500" : "bg-slate-400"
+      );
+      txt.textContent = text;
+    }
+
+    function ensureStudentShape(name) {
+      if (!appData[name]) {
+        appData[name] = { exams: {}, epa1: [], epa2: [], progress: {} };
+      }
+      if (!appData[name].exams) appData[name].exams = {};
+      if (!Array.isArray(appData[name].epa1)) appData[name].epa1 = [];
+      if (!Array.isArray(appData[name].epa2)) appData[name].epa2 = [];
+      if (!appData[name].progress) appData[name].progress = {};
+      STAGES.forEach(st => {
+        if (!appData[name].progress[st]) {
+          appData[name].progress[st] = { status: "pending", date: "" };
+        }
+      });
+    }
+
+    function loadLocalData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        appData = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(INITIAL_DATA));
+      } catch (e) {
+        appData = JSON.parse(JSON.stringify(INITIAL_DATA));
+      }
+      Object.keys(appData).forEach(ensureStudentShape);
+    }
+
+    function saveLocalOnly() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+    }
+
+    // Cloud Sync: Fetch all from Google Sheets
+    async function syncFromCloud() {
+      setCloudStatus("syncing", "正在從雲端讀取...");
+      try {
+        const res = await fetch(GAS_URL + "?t=" + Date.now(), { method: "GET" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const cloudData = await res.json();
+        if (cloudData && typeof cloudData === "object" && Object.keys(cloudData).length > 0) {
+          appData = cloudData;
+          Object.keys(appData).forEach(ensureStudentShape);
+          saveLocalOnly();
+          refreshAllUI();
+          setCloudStatus("ok", "雲端已同步（共 " + Object.keys(appData).length + " 位）");
+        } else {
+          setCloudStatus("ok", "雲端目前為空（可至後台上傳本機資料）");
+        }
+      } catch (err) {
+        setCloudStatus("error", "雲端讀取失敗，目前使用本機資料");
+      }
+    }
+
+    // Cloud Sync: Upsert single student row
+    async function pushStudentToCloud(name) {
+      saveLocalOnly();
+      setCloudStatus("syncing", "同步 " + name + " 至雲端...");
+      try {
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ mode: "upsert", name: name, data: appData[name] })
+        });
+        const json = await res.json();
+        if (json.ok) {
+          setCloudStatus("ok", "已同步：" + name);
+        } else {
+          throw new Error(json.error || "Unknown error");
+        }
+      } catch (err) {
+        setCloudStatus("error", "雲端寫入失敗（已存本機）");
+      }
+    }
+
+    // Cloud Sync: Bulk push all students
+    async function pushAllToCloud() {
+      saveLocalOnly();
+      setCloudStatus("syncing", "正在整批上傳至雲端...");
+      try {
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(appData)
+        });
+        const json = await res.json();
+        if (json.ok) {
+          setCloudStatus("ok", "已整批上傳（更新 " + (json.updated || 0) + " / 新增 " + (json.added || 0) + "）");
+          alert("已成功將所有學員資料同步至 Google 試算表！");
+        } else {
+          throw new Error(json.error || "Unknown error");
+        }
+      } catch (err) {
+        setCloudStatus("error", "整批上傳失敗，請確認 Apps Script 部署權限為「所有人」");
+        alert("上傳失敗：" + err.message);
+      }
+    }
+
+    // Cloud Sync: Delete single student row
+    async function deleteStudentFromCloud(name) {
+      delete appData[name];
+      saveLocalOnly();
+      setCloudStatus("syncing", "正在從雲端刪除 " + name + "...");
+      try {
+        await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ mode: "delete", name: name })
+        });
+        setCloudStatus("ok", "已刪除：" + name);
+      } catch (err) {
+        setCloudStatus("error", "雲端刪除失敗（本機已移除）");
+      }
+      refreshAllUI();
+    }
+
+    function switchView(view) {
+      const disp = document.getElementById("viewDisplay");
+      const adm = document.getElementById("viewAdmin");
+      const tDisp = document.getElementById("tabDisplay");
+      const tAdm = document.getElementById("tabAdmin");
+      if (view === "display") {
+        disp.classList.remove("hidden");
+        adm.classList.add("hidden");
+        tDisp.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+        tAdm.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+        renderDisplay();
+      } else {
+        disp.classList.add("hidden");
+        adm.classList.remove("hidden");
+        tAdm.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+        tDisp.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+        renderAdminTable();
+      }
+    }
+
+    function getSortedStudents() {
+      return Object.keys(appData).sort((a, b) => a.localeCompare(b, "zh-Hant"));
+    }
+
+    function refreshAllUI() {
+      const students = getSortedStudents();
+      if (!students.includes(currentStudent)) {
+        currentStudent = students.includes("林蓁均") ? "林蓁均" : (students[0] || "");
+      }
+      const sel = document.getElementById("studentSelect");
+      const dl = document.getElementById("studentDatalist");
+      if (sel) {
+        sel.innerHTML = students.map(s => `<option value="${s}" ${s === currentStudent ? "selected" : ""}>${s}</option>`).join("");
+      }
+      if (dl) {
+        dl.innerHTML = students.map(s => `<option value="${s}"></option>`).join("");
+      }
+      renderDisplay();
+      renderAdminTable();
+    }
+
+    function selectStudent(name) {
+      currentStudent = name;
+      renderDisplay();
+    }
+
+    function prevStudent() {
+      const list = getSortedStudents();
+      const idx = list.indexOf(currentStudent);
+      if (idx > 0) {
+        currentStudent = list[idx - 1];
+        document.getElementById("studentSelect").value = currentStudent;
+        renderDisplay();
+      }
+    }
+
+    function nextStudent() {
+      const list = getSortedStudents();
+      const idx = list.indexOf(currentStudent);
+      if (idx >= 0 && idx < list.length - 1) {
+        currentStudent = list[idx + 1];
+        document.getElementById("studentSelect").value = currentStudent;
+        renderDisplay();
+      }
+    }
+
+    function setFeedbackFilter(f) {
+      feedbackFilter = f;
+      document.querySelectorAll(".fb-filter-btn").forEach(btn => {
+        if (btn.dataset.filter === f) {
+          btn.className = "fb-filter-btn px-3 py-1 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm";
+        } else {
+          btn.className = "fb-filter-btn px-3 py-1 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900";
+        }
+      });
+      renderFeedback();
+    }
+
+    function levelRank(lvl) {
+      const map = { "Level 1": 1, "Level 2a": 2, "Level 2b": 3, "Level 3a": 4, "Level 3b": 5, "Level 3c": 6, "Level 4": 7, "Level 5": 8 };
+      const m = String(lvl || "").match(/Level\s*[1-5][a-c]?/);
+      return m ? (map[m[0]] || 0) : 0;
+    }
+
+    function shortLevel(lvl) {
+      const m = String(lvl || "").match(/Level\s*[1-5][a-c]?/);
+      return m ? m[0] : (lvl || "—");
+    }
+
+    function getLevelBadgeClass(lvl) {
+      const r = levelRank(lvl);
+      if (r >= 7) return "bg-emerald-100 text-emerald-800 border-emerald-200";
+      if (r >= 5) return "bg-indigo-100 text-indigo-800 border-indigo-200";
+      if (r >= 2) return "bg-amber-100 text-amber-800 border-amber-200";
+      return "bg-slate-100 text-slate-600 border-slate-200";
+    }
+
+    function toggleStageStatus(stage) {
+      ensureStudentShape(currentStudent);
+      const cur = appData[currentStudent].progress[stage].status;
+      const next = cur === "pending" ? "in_progress" : (cur === "in_progress" ? "done" : "pending");
+      appData[currentStudent].progress[stage].status = next;
+      renderProgressBar();
+      pushStudentToCloud(currentStudent);
+    }
+
+    function updateStageDate(stage, val) {
+      ensureStudentShape(currentStudent);
+      appData[currentStudent].progress[stage].date = val.trim();
+      pushStudentToCloud(currentStudent);
+    }
+
+    function updateEpaManualDate(type, index, val) {
+      ensureStudentShape(currentStudent);
+      if (appData[currentStudent][type][index]) {
+        appData[currentStudent][type][index].manualDate = val.trim();
+        pushStudentToCloud(currentStudent);
+      }
+    }
+
+    function renderProgressBar() {
+      const container = document.getElementById("progressBarContainer");
+      if (!container || !currentStudent) return;
+      ensureStudentShape(currentStudent);
+      const prog = appData[currentStudent].progress;
+      container.innerHTML = STAGES.map(st => {
+        const item = prog[st] || { status: "pending", date: "" };
+        const circleCls = item.status === "done"
+          ? "bg-emerald-500 border-emerald-500 text-white"
+          : item.status === "in_progress"
+            ? "bg-indigo-600 border-indigo-600 text-white ring-4 ring-indigo-100"
+            : "bg-white border-slate-300 text-slate-400";
+        const icon = item.status === "done" ? "✓" : (item.status === "in_progress" ? "●" : "");
+        return `
+          <div class="flex flex-col items-center text-center">
+            <button onclick="toggleStageStatus('${st}')" class="w-10 h-10 rounded-full border-2 flex items-center justify-center font-bold text-sm transition cursor-pointer ${circleCls}" title="點擊切換狀態">
+              ${icon}
+            </button>
+            <span class="mt-2 text-xs font-bold text-slate-800">${st}</span>
+            <input type="text" value="${(item.date || '').replace(/"/g, '&quot;')}" onchange="updateStageDate('${st}', this.value)"
+              placeholder="手填日期"
+              class="mt-1.5 w-full max-w-[110px] px-2 py-1 text-[11px] text-center rounded border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-400 focus:outline-none" />
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderDisplay() {
+      if (!currentStudent || !appData[currentStudent]) return;
+      ensureStudentShape(currentStudent);
+      const stu = appData[currentStudent];
+
+      document.getElementById("printStudentName").textContent = currentStudent + " — 評核總覽";
+
+      // Badges
+      const e1Lack = Math.max(0, 2 - stu.epa1.length);
+      const e2Lack = Math.max(0, 2 - stu.epa2.length);
+      const badges = [];
+      badges.push(e1Lack === 0
+        ? `<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">EPA1 已達標</span>`
+        : `<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-700">EPA1 缺 ${e1Lack} 份</span>`);
+      badges.push(e2Lack === 0
+        ? `<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">EPA2 已達標</span>`
+        : `<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-700">EPA2 缺 ${e2Lack} 份</span>`);
+      document.getElementById("studentBadges").innerHTML = badges.join("");
+
+      renderProgressBar();
+
+      // Exams (Direct scores, NO bar chart)
+      const examHtml = EXAM_SUBJECTS.map(subj => {
+        const records = stu.exams[subj] || [];
+        if (records.length === 0) {
+          return `
+            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+              <div class="text-xs font-semibold text-slate-600 mb-2">${subj}</div>
+              <div class="text-2xl font-bold text-slate-300 my-1">未測驗</div>
+              <div class="text-xs text-slate-400">尚無測驗紀錄</div>
+            </div>
+          `;
+        }
+        const best = Math.max(...records.map(r => Number(r.score || 0)));
+        const passed = records.some(r => r.status === "及格" || Number(r.score) >= 80);
+        const trail = records.map(r => `${r.score}`).join(" → ");
+        return `
+          <div class="rounded-lg border ${passed ? 'border-emerald-200 bg-emerald-50/30' : 'border-rose-200 bg-rose-50/30'} p-4">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="text-xs font-semibold text-slate-700 leading-snug">${subj}</div>
+              <span class="shrink-0 px-2 py-0.5 text-[11px] font-semibold rounded-full ${passed ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                ${passed ? '及格' : '不及格'}
+              </span>
+            </div>
+            <div class="text-3xl font-extrabold ${passed ? 'text-emerald-700' : 'text-rose-600'} tracking-tight">
+              ${best}<span class="text-sm font-medium ml-0.5">分</span>
+            </div>
+            <div class="mt-2 text-xs text-slate-500">
+              歷次：${trail}（${records.length} 次）
+            </div>
+          </div>
+        `;
+      }).join("");
+      document.getElementById("examCardsContainer").innerHTML = examHtml;
+
+      // EPA1 & EPA2 Side-by-Side
+      renderEpaSummaryCard("epa1SummaryCard", "EPA1 門診處方評估", stu.epa1);
+      renderEpaSummaryCard("epa2SummaryCard", "EPA2 門診處方藥品交付", stu.epa2);
+
+      // Qualitative feedback
+      renderFeedback();
+    }
+
+    function renderEpaSummaryCard(elId, title, list) {
+      const el = document.getElementById(elId);
+      const count = list.length;
+      const lack = Math.max(0, 2 - count);
+      let best = "—";
+      if (count > 0) {
+        best = list.reduce((acc, cur) => levelRank(cur.level) > levelRank(acc) ? shortLevel(cur.level) : acc, shortLevel(list[0].level));
+      }
+      const countsMap = {};
+      list.forEach(item => {
+        const k = shortLevel(item.level);
+        countsMap[k] = (countsMap[k] || 0) + 1;
+      });
+      const distStr = Object.keys(countsMap).length > 0
+        ? Object.entries(countsMap).map(([k, v]) => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">${k} × ${v}</span>`).join(" ")
+        : `<span class="text-xs text-slate-400">尚無紀錄</span>`;
+
+      el.innerHTML = `
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">${title}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">完成 ${count} / 2 次 ${lack > 0 ? `<span class="text-rose-600 font-semibold">（尚缺 ${lack} 份）</span>` : `<span class="text-emerald-600 font-semibold">（已達標）</span>`}</p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-sm font-bold border ${getLevelBadgeClass(best)}">${best}</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+          ${distStr}
+        </div>
+      `;
+    }
+
+    function renderFeedback() {
+      const container = document.getElementById("feedbackContainer");
+      const stu = appData[currentStudent];
+      const blocks = [];
+
+      if (feedbackFilter === "all" || feedbackFilter === "epa1") {
+        stu.epa1.forEach((rec, idx) => blocks.push({ type: "epa1", label: "EPA1 門診處方評估", idx, rec }));
+      }
+      if (feedbackFilter === "all" || feedbackFilter === "epa2") {
+        stu.epa2.forEach((rec, idx) => blocks.push({ type: "epa2", label: "EPA2 門診處方藥品交付", idx, rec }));
+      }
+
+      if (blocks.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-sm text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">目前無符合條件的 EPA 評核紀錄</div>`;
+        return;
+      }
+
+      container.innerHTML = blocks.map(({ type, label, idx, rec }) => {
+        const badgeCls = type === "epa1" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-teal-50 text-teal-700 border-teal-200";
+        const manualDate = rec.manualDate || "";
+        const itemsHtml = (rec.items || []).map(it => {
+          const isBad = String(it.rating || "").includes("不符");
+          const isUnobs = String(it.rating || "").includes("未觀察");
+          const rCls = isBad ? "bg-rose-100 text-rose-700" : (isUnobs ? "bg-slate-100 text-slate-500" : "bg-emerald-100 text-emerald-700");
+          return `
+            <div class="rounded-lg bg-slate-50 border border-slate-100 p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="text-xs font-bold text-slate-700">${it.name}</span>
+                ${it.rating ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold ${rCls}">${it.rating}</span>` : ""}
+              </div>
+              <p class="text-xs text-slate-600 whitespace-pre-line leading-relaxed">${it.comment || '<span class="text-slate-400">無文字說明</span>'}</p>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <article class="rounded-xl border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50/80 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 text-xs font-bold rounded-md border ${badgeCls}">${label} #${idx + 1}</span>
+                <span class="px-2.5 py-0.5 text-xs font-bold rounded-full border ${getLevelBadgeClass(rec.level)}">${rec.levelFull || rec.level}</span>
+                ${rec.evaluator ? `<span class="text-xs text-slate-400">評核者：${rec.evaluator}</span>` : ""}
+              </div>
+              <div class="flex items-center gap-2">
+                <input type="text" value="${manualDate.replace(/"/g, '&quot;')}" onchange="updateEpaManualDate('${type}', ${idx}, this.value)"
+                  placeholder="手填日期"
+                  class="px-2.5 py-1 text-xs rounded border border-slate-300 bg-white focus:outline-none focus:border-indigo-500 w-32 text-center" />
+                <button onclick="deleteEpaRecord('${type}', ${idx})" class="text-xs text-rose-500 hover:text-rose-700 px-2 py-1 no-print" title="刪除此筆紀錄">刪除</button>
+              </div>
+            </div>
+            <div class="p-4 space-y-3">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${itemsHtml}</div>
+              <div class="rounded-lg bg-amber-50/70 border border-amber-200 p-3">
+                <div class="text-xs font-bold text-amber-800 mb-1">整體具體建議</div>
+                <p class="text-xs text-slate-700 whitespace-pre-line leading-relaxed">${rec.overallFeedback || '<span class="text-slate-400">無填寫</span>'}</p>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function deleteEpaRecord(type, idx) {
+      if (!confirm("確定要刪除這筆評核紀錄嗎？刪除後會同步更新雲端。")) return;
+      appData[currentStudent][type].splice(idx, 1);
+      renderDisplay();
+      pushStudentToCloud(currentStudent);
+    }
+
+    function renderEpaSubItemsForm() {
+      const type = document.getElementById("epaTypeInput").value;
+      const container = document.getElementById("epaSubItemsFormContainer");
+      const names = EPA_ITEMS[type];
+      container.innerHTML = names.map((nm, i) => `
+        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700">${nm}</span>
+            <select id="epaItemRating_${i}" class="px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+              <option value="2_符合預期表現">2_符合預期表現</option>
+              <option value="3_超過預期表現">3_超過預期表現</option>
+              <option value="1_不符預期表現">1_不符預期表現</option>
+              <option value="4_未觀察">4_未觀察</option>
+            </select>
+          </div>
+          <input id="epaItemComment_${i}" type="text" class="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white" placeholder="質性回饋說明..." />
+        </div>
+      `).join("");
+    }
+
+    function renderAdminTable() {
+      const tbody = document.getElementById("adminStudentsTable");
+      if (!tbody) return;
+      const students = getSortedStudents();
+      tbody.innerHTML = students.map(s => {
+        const st = appData[s];
+        const examCount = Object.values(st.exams || {}).reduce((acc, arr) => acc + arr.length, 0);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-semibold text-slate-800">${s}</td>
+            <td class="px-4 py-2.5 text-center">${examCount}</td>
+            <td class="px-4 py-2.5 text-center">${(st.epa1 || []).length}</td>
+            <td class="px-4 py-2.5 text-center">${(st.epa2 || []).length}</td>
+            <td class="px-4 py-2.5 text-right space-x-2">
+              <button onclick="selectStudent('${s}'); switchView('display');" class="text-xs text-indigo-600 hover:underline font-medium">查看</button>
+              <button onclick="if(confirm('確定刪除 ${s}？')) deleteStudentFromCloud('${s}')" class="text-xs text-rose-500 hover:underline font-medium">刪除</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "藥學學員評核總覽_備份.json";
+      a.click();
+    }
+
+    function handleJsonImport(evt) {
+      const file = evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (typeof imported !== "object") throw new Error("格式不正確");
+          appData = imported;
+          Object.keys(appData).forEach(ensureStudentShape);
+          refreshAllUI();
+          pushAllToCloud();
+        } catch (err) {
+          alert("匯入失敗：" + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetToDefaultData() {
+      if (!confirm("確定要重設為初始的 13 位學員資料嗎？")) return;
+      appData = JSON.parse(JSON.stringify(INITIAL_DATA));
+      Object.keys(appData).forEach(ensureStudentShape);
+      saveLocalOnly();
+      refreshAllUI();
+      pushAllToCloud();
+    }
+
+    // Bind Forms Safely
+    const addEpaForm = document.getElementById("addEpaForm");
+    if (addEpaForm) {
+      addEpaForm.addEventListener("submit", e => {
+        e.preventDefault();
+        const name = document.getElementById("epaStudentInput").value.trim();
+        const type = document.getElementById("epaTypeInput").value;
+        const levelFull = document.getElementById("epaLevelInput").value;
+        const manualDate = document.getElementById("epaManualDateInput").value.trim();
+        const evaluator = document.getElementById("epaEvaluatorInput").value.trim();
+        const overallFeedback = document.getElementById("epaOverallFeedbackInput").value.trim();
+        if (!name) return;
+        ensureStudentShape(name);
+        const items = EPA_ITEMS[type].map((nm, i) => ({
+          name: nm,
+          rating: document.getElementById(`epaItemRating_${i}`).value,
+          comment: document.getElementById(`epaItemComment_${i}`).value.trim()
+        }));
+        appData[name][type].push({
+          date: "",
+          manualDate,
+          evaluator,
+          level: shortLevel(levelFull),
+          levelFull,
+          overallFeedback,
+          items
+        });
+        currentStudent = name;
+        addEpaForm.reset();
+        renderEpaSubItemsForm();
+        refreshAllUI();
+        pushStudentToCloud(name);
+        alert(`已新增 ${name} 的 ${type.toUpperCase()} 評核並同步至雲端！`);
+      });
+    }
+
+    const addExamForm = document.getElementById("addExamForm");
+    if (addExamForm) {
+      addExamForm.addEventListener("submit", e => {
+        e.preventDefault();
+        const name = document.getElementById("examStudentInput").value.trim();
+        const subj = document.getElementById("examSubjectInput").value;
+        const score = parseFloat(document.getElementById("examScoreInput").value);
+        const status = document.getElementById("examStatusInput").value;
+        if (!name || isNaN(score)) return;
+        ensureStudentShape(name);
+        if (!appData[name].exams[subj]) appData[name].exams[subj] = [];
+        appData[name].exams[subj].push({
+          score,
+          status,
+          start: "",
+          duration: "",
+          attempt: appData[name].exams[subj].length + 1
+        });
+        currentStudent = name;
+        addExamForm.reset();
+        refreshAllUI();
+        pushStudentToCloud(name);
+        alert(`已新增 ${name} 的筆試成績並同步至雲端！`);
+      });
+    }
+
+    // Boot
+    loadLocalData();
+    renderEpaSubItemsForm();
+    refreshAllUI();
+    syncFromCloud();
+  </script>
+</body>
+</html>
