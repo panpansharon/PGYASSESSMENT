@@ -61,14 +61,19 @@
       <!-- Student Selector Bar -->
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 no-print">
         <div class="flex items-center gap-2 flex-wrap">
-          <button onclick="prevStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="上一位">
-            ◀
-          </button>
-          <select id="studentSelect" onchange="selectStudent(this.value)" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[160px]"></select>
-          <button onclick="nextStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="下一位">
-            ▶
-          </button>
-          
+          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 mr-2">
+            <button id="modeSingleBtn" onclick="setDisplayMode('single')" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition">
+              單一學員
+            </button>
+            <button id="modeMultiBtn" onclick="setDisplayMode('multi')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+              多學員展示板（可複選）
+            </button>
+          </div>
+          <div id="singleSelectorWrap" class="flex items-center gap-2">
+            <button onclick="prevStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="上一位">◀</button>
+            <select id="studentSelect" onchange="selectStudent(this.value)" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[160px]"></select>
+            <button onclick="nextStudent()" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="下一位">▶</button>
+          </div>
         </div>
         <div class="flex items-center gap-2">
           <button id="copyReadOnlyBtn" onclick="copyReadOnlyLink()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
@@ -80,6 +85,25 @@
         </div>
       </div>
 
+      <!-- Multi-Student Checklist & Board Panel -->
+      <div id="multiStudentPanel" class="hidden space-y-5">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm no-print">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="text-sm font-bold text-slate-800">
+              學員列表（請勾選要同時呈現的學員）
+              <span id="multiSelectedCount" class="ml-2 text-xs font-semibold text-indigo-600"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="selectAllMulti(true)" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">全選</button>
+              <button onclick="selectAllMulti(false)" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">全部取消</button>
+            </div>
+          </div>
+          <div id="multiCheckboxList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-2"></div>
+        </div>
+        <div id="multiBoardContainer" class="space-y-6"></div>
+      </div>
+
+      <div id="singleStudentPanel" class="space-y-6">
       <!-- Print Title -->
       <div class="hidden print:block mb-4">
         <h2 id="printStudentName" class="text-2xl font-bold text-slate-900"></h2>
@@ -137,6 +161,7 @@
         </div>
         <div id="feedbackContainer" class="space-y-4"></div>
       </div>
+      </div> <!-- end singleStudentPanel -->
 
     </section>
 
@@ -335,6 +360,8 @@
     let appData = {};
     let currentStudent = "";
     let feedbackFilter = "all";
+    let displayMode = "single"; // "single" | "multi"
+    let selectedMultiStudents = new Set();
 
     function setCloudStatus(state, text) {
       const dot = document.getElementById("cloudStatusDot");
@@ -510,7 +537,7 @@
       if (dl) {
         dl.innerHTML = students.map(s => `<option value="${s}"></option>`).join("");
       }
-      renderDisplay();
+      if (displayMode === 'multi') renderMultiBoard(); else renderDisplay();
       renderAdminTable();
     }
 
@@ -1157,6 +1184,139 @@
       if (statusBox) {
         statusBox.textContent = logs.join("\n") + `\n\n總計：新增 EPA ${addedEpa} 筆、筆試 ${addedExam} 筆（自動略過重複 ${skippedDup} 筆）`;
       }
+    }
+
+
+    function setDisplayMode(mode) {
+      displayMode = mode;
+      const singlePanel = document.getElementById("singleStudentPanel");
+      const multiPanel = document.getElementById("multiStudentPanel");
+      const singleWrap = document.getElementById("singleSelectorWrap");
+      const btnSingle = document.getElementById("modeSingleBtn");
+      const btnMulti = document.getElementById("modeMultiBtn");
+
+      if (mode === "single") {
+        if (singlePanel) singlePanel.classList.remove("hidden");
+        if (singleWrap) singleWrap.classList.remove("hidden");
+        if (multiPanel) multiPanel.classList.add("hidden");
+        if (btnSingle) btnSingle.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+        if (btnMulti) btnMulti.className = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+        renderDisplay();
+      } else {
+        if (singlePanel) singlePanel.classList.add("hidden");
+        if (singleWrap) singleWrap.classList.add("hidden");
+        if (multiPanel) multiPanel.classList.remove("hidden");
+        if (btnMulti) btnMulti.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+        if (btnSingle) btnSingle.className = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+        if (selectedMultiStudents.size === 0) {
+          getSortedStudents().forEach(s => selectedMultiStudents.add(s));
+        }
+        renderMultiBoard();
+      }
+    }
+
+    function toggleMultiStudent(name, checked) {
+      if (checked) selectedMultiStudents.add(name);
+      else selectedMultiStudents.delete(name);
+      renderMultiBoard();
+    }
+
+    function selectAllMulti(flag) {
+      selectedMultiStudents.clear();
+      if (flag) {
+        getSortedStudents().forEach(s => selectedMultiStudents.add(s));
+      }
+      renderMultiBoard();
+    }
+
+    function renderMultiBoard() {
+      const listEl = document.getElementById("multiCheckboxList");
+      const countEl = document.getElementById("multiSelectedCount");
+      const boardEl = document.getElementById("multiBoardContainer");
+      if (!listEl || !boardEl) return;
+
+      const allStudents = getSortedStudents();
+      listEl.innerHTML = allStudents.map(s => {
+        const checked = selectedMultiStudents.has(s);
+        return `
+          <label class="flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer text-xs font-semibold transition ${checked ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}">
+            <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleMultiStudent('${s}', this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span class="truncate">${s}</span>
+          </label>
+        `;
+      }).join("");
+
+      const chosen = allStudents.filter(s => selectedMultiStudents.has(s));
+      if (countEl) countEl.textContent = `已勾選 ${chosen.length} / ${allStudents.length} 位`;
+
+      if (chosen.length === 0) {
+        boardEl.innerHTML = `<div class="text-center py-10 text-sm text-slate-400 bg-white rounded-xl border border-dashed border-slate-300">請從上方學員列表勾選至少一位學員</div>`;
+        return;
+      }
+
+      boardEl.innerHTML = chosen.map(name => {
+        ensureStudentShape(name);
+        const stu = appData[name];
+
+        // Progress mini pills
+        const progHtml = STAGES.map(st => {
+          const item = (stu.progress && stu.progress[st]) || { status: "pending", date: "" };
+          const cls = item.status === "done" ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                    : item.status === "in_progress" ? "bg-indigo-100 text-indigo-800 border-indigo-200"
+                    : "bg-slate-50 text-slate-500 border-slate-200";
+          const icon = item.status === "done" ? "✓" : (item.status === "in_progress" ? "●" : "○");
+          return `<div class="px-2 py-1 rounded border text-[11px] flex flex-col items-center ${cls}">
+            <span class="font-bold">${icon} ${st}</span>
+            <span class="text-[10px] opacity-80">${item.date || "—"}</span>
+          </div>`;
+        }).join("");
+
+        // Exams grid
+        const examsHtml = EXAM_SUBJECTS.map(subj => {
+          const recs = (stu.exams && stu.exams[subj]) || [];
+          const shortSubj = subj.split(" ")[0];
+          if (recs.length === 0) {
+            return `<div class="px-2.5 py-2 rounded border border-slate-200 bg-slate-50 text-center">
+              <div class="text-[10px] text-slate-500 font-semibold truncate">${subj}</div>
+              <div class="text-sm font-bold text-slate-300 mt-0.5">未測驗</div>
+            </div>`;
+          }
+          const best = Math.max(...recs.map(r => Number(r.score || 0)));
+          const passed = recs.some(r => r.status === "及格" || Number(r.score) >= 80);
+          return `<div class="px-2.5 py-2 rounded border ${passed ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/40'} text-center">
+            <div class="text-[10px] text-slate-600 font-semibold truncate">${subj}</div>
+            <div class="text-lg font-extrabold ${passed ? 'text-emerald-700' : 'text-rose-600'}">${best}<span class="text-[10px] font-normal ml-0.5">分</span></div>
+          </div>`;
+        }).join("");
+
+        // EPA1 & EPA2 summary
+        const epaBest = list => {
+          if (!list || list.length === 0) return "—";
+          return list.reduce((acc, cur) => levelRank(cur.level) > levelRank(acc) ? shortLevel(cur.level) : acc, shortLevel(list[0].level));
+        };
+        const e1Best = epaBest(stu.epa1);
+        const e2Best = epaBest(stu.epa2);
+
+        const noteHtml = (stu.note && stu.note.trim())
+          ? `<div class="rounded-lg bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs text-slate-700"><span class="font-bold text-amber-800 mr-1.5">備註：</span>${stu.note}</div>`
+          : "";
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div class="flex items-center gap-3">
+                <h3 class="text-lg font-bold text-slate-900">${name}</h3>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${getLevelBadgeClass(e1Best)}">EPA1：${e1Best}（${stu.epa1.length}次）</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${getLevelBadgeClass(e2Best)}">EPA2：${e2Best}（${stu.epa2.length}次）</span>
+              </div>
+              <button onclick="selectStudent('${name}'); setDisplayMode('single');" class="text-xs font-semibold text-indigo-600 hover:underline no-print">查看完整質性回饋 →</button>
+            </div>
+            ${noteHtml}
+            <div class="grid grid-cols-5 gap-2">${progHtml}</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${examsHtml}</div>
+          </div>
+        `;
+      }).join("");
     }
 
     // Boot
