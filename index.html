@@ -298,13 +298,23 @@
 
       </div>
 
+      <!-- Inline Historical Data Editor (Teacher / Admin) -->
+      <div id="historicalEditorCard" class="bg-white rounded-xl border-2 border-amber-300 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">修改／刪除過去數據</h3>
+            <p class="text-xs text-slate-500 mt-0.5">選擇學員後，可直接修改任何一筆筆試分數／及格狀態，或修改／刪除任何一筆 EPA1、EPA2 評核（改完會自動同步至雲端）。</p>
+          </div>
+          <select id="editorStudentSelect" onchange="renderHistoricalEditor(this.value)" class="px-3.5 py-2 rounded-lg border border-amber-300 bg-amber-50/50 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400 min-w-[160px]"></select>
+        </div>
+        <div id="historicalEditorContent" class="space-y-5"></div>
+      </div>
+
       <!-- Manage Records Table -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h3 class="text-base font-bold text-slate-900">目前學員紀錄管理</h3>
-          <button onclick="resetToDefaultData()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50">
-            重設為初始 13 位學員資料
-          </button>
+
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
@@ -325,6 +335,18 @@
     </section>
 
   </main>
+
+  <!-- ==================== EDIT MODAL (Teacher / Admin Only) ==================== -->
+  <div id="editModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 id="editModalTitle" class="text-base font-bold text-slate-900">編輯紀錄</h3>
+        <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 leading-none">×</button>
+      </div>
+      <div id="editModalBody" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
 
   <script>
     const GAS_URL = "https://script.google.com/macros/s/AKfycbxCX6zPWCE2ze2NZP-fStEy5ltzT2lshllUZmPSmmrlX4g9lF85vTA-Z4TLUZGUO9zM/exec";
@@ -517,6 +539,7 @@
         tAdm.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
         tDisp.className = "px-3.5 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
         renderAdminTable();
+        populateEditorStudentSelect();
       }
     }
 
@@ -539,6 +562,7 @@
       }
       if (displayMode === 'multi') renderMultiBoard(); else renderDisplay();
       renderAdminTable();
+      populateEditorStudentSelect();
     }
 
     function selectStudent(name) {
@@ -867,7 +891,8 @@
             <td class="px-4 py-2.5 text-center">${(st.epa1 || []).length}</td>
             <td class="px-4 py-2.5 text-center">${(st.epa2 || []).length}</td>
             <td class="px-4 py-2.5 text-right space-x-2">
-              <button onclick="selectStudent('${s}'); switchView('display');" class="text-xs text-indigo-600 hover:underline font-medium">查看</button>
+              <button onclick="openStudentDataEditor('${s}')" class="px-2.5 py-1 text-xs rounded-md bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold border border-indigo-200">編輯過去數據</button>
+              <button onclick="selectStudent('${s}'); switchView('display');" class="text-xs text-slate-600 hover:underline font-medium">查看</button>
               <button onclick="if(confirm('確定刪除 ${s}？')) deleteStudentFromCloud('${s}')" class="text-xs text-rose-500 hover:underline font-medium">刪除</button>
             </td>
           </tr>
@@ -902,14 +927,7 @@
       reader.readAsText(file);
     }
 
-    function resetToDefaultData() {
-      if (!confirm("確定要重設為初始的 13 位學員資料嗎？")) return;
-      appData = JSON.parse(JSON.stringify(INITIAL_DATA));
-      Object.keys(appData).forEach(ensureStudentShape);
-      saveLocalOnly();
-      refreshAllUI();
-      pushAllToCloud();
-    }
+
 
     // Bind Forms Safely
     const addEpaForm = document.getElementById("addEpaForm");
@@ -1323,6 +1341,273 @@
           </div>
         `;
       }).join("");
+    }
+
+
+    function escapeHtmlAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function openStudentDataEditor(name) {
+      const sel = document.getElementById("editorStudentSelect");
+      if (sel) sel.value = name;
+      renderHistoricalEditor(name);
+      const card = document.getElementById("historicalEditorCard");
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function populateEditorStudentSelect() {
+      const sel = document.getElementById("editorStudentSelect");
+      if (!sel) return;
+      const students = getSortedStudents();
+      const prev = sel.value;
+      sel.innerHTML = students.map(s => `<option value="${escapeHtmlAttr(s)}">${escapeHtmlAttr(s)}</option>`).join("");
+      if (students.includes(prev)) sel.value = prev;
+      else if (students.includes(currentStudent)) sel.value = currentStudent;
+      if (sel.value) renderHistoricalEditor(sel.value);
+    }
+
+    function renderHistoricalEditor(name) {
+      const container = document.getElementById("historicalEditorContent");
+      if (!container || !name || !appData[name]) return;
+      ensureStudentShape(name);
+      const stu = appData[name];
+
+      // 1. Exam Records Editor
+      const examRows = [];
+      EXAM_SUBJECTS.forEach(subj => {
+        const list = stu.exams[subj] || [];
+        list.forEach((rec, idx) => {
+          examRows.push(`
+            <tr class="hover:bg-slate-50">
+              <td class="px-3 py-2 text-xs font-semibold text-slate-700">${escapeHtmlAttr(subj)}</td>
+              <td class="px-3 py-2 text-center text-xs text-slate-500">第 ${rec.attempt || idx + 1} 次</td>
+              <td class="px-3 py-2 text-center">
+                <input id="editExamScore_${escapeHtmlAttr(subj)}_${idx}" type="number" step="0.1" min="0" max="100" value="${rec.score ?? ''}"
+                  class="w-20 px-2 py-1 text-xs text-center rounded border border-slate-300 bg-white" />
+              </td>
+              <td class="px-3 py-2 text-center">
+                <select id="editExamStatus_${escapeHtmlAttr(subj)}_${idx}" class="px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                  <option value="及格" ${rec.status === "及格" ? "selected" : ""}>及格</option>
+                  <option value="不及格" ${rec.status === "不及格" ? "selected" : ""}>不及格</option>
+                </select>
+              </td>
+              <td class="px-3 py-2 text-right space-x-1.5 whitespace-nowrap">
+                <button onclick="saveEditedExam('${escapeHtmlAttr(name)}', '${escapeHtmlAttr(subj)}', ${idx})"
+                  class="px-2.5 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-700 text-white">儲存修改</button>
+                <button onclick="deleteEditedExam('${escapeHtmlAttr(name)}', '${escapeHtmlAttr(subj)}', ${idx})"
+                  class="px-2 py-1 text-xs font-semibold rounded bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200">刪除</button>
+              </td>
+            </tr>
+          `);
+        });
+      });
+
+      const examSectionHtml = `
+        <div>
+          <h4 class="text-sm font-bold text-slate-800 mb-2">筆試測驗紀錄（共 ${examRows.length} 筆）</h4>
+          ${examRows.length === 0
+            ? `<div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-4 text-center">此學員目前無筆試紀錄</div>`
+            : `<div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-left">
+                  <thead class="bg-slate-50 text-[11px] text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th class="px-3 py-2">測驗科目</th>
+                      <th class="px-3 py-2 text-center">次數</th>
+                      <th class="px-3 py-2 text-center">分數</th>
+                      <th class="px-3 py-2 text-center">結果</th>
+                      <th class="px-3 py-2 text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">${examRows.join("")}</tbody>
+                </table>
+              </div>`}
+        </div>
+      `;
+
+      // 2. EPA1 & EPA2 Records Editor
+      const buildEpaEditorList = (type, title, colorCls) => {
+        const list = stu[type] || [];
+        if (list.length === 0) {
+          return `<div>
+            <h4 class="text-sm font-bold text-slate-800 mb-2">${title}（0 筆）</h4>
+            <div class="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-4 text-center">目前無紀錄</div>
+          </div>`;
+        }
+        const cards = list.map((rec, idx) => `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg border ${colorCls} bg-white">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-800">#${idx + 1}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold border ${getLevelBadgeClass(rec.level)}">${escapeHtmlAttr(rec.levelFull || rec.level)}</span>
+                <span class="text-xs text-slate-500">日期：${escapeHtmlAttr(rec.manualDate || rec.date || "未填")}</span>
+                ${rec.evaluator ? `<span class="text-xs text-slate-400">評核者：${escapeHtmlAttr(rec.evaluator)}</span>` : ""}
+              </div>
+              <p class="text-xs text-slate-500 truncate max-w-xl">${escapeHtmlAttr(rec.overallFeedback || "（無整體建議）")}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openEpaEditModal('${escapeHtmlAttr(name)}', '${type}', ${idx})"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">編輯內容</button>
+              <button onclick="deleteEditedEpa('${escapeHtmlAttr(name)}', '${type}', ${idx})"
+                class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200">刪除</button>
+            </div>
+          </div>
+        `).join("");
+        return `<div>
+          <h4 class="text-sm font-bold text-slate-800 mb-2">${title}（共 ${list.length} 筆）</h4>
+          <div class="space-y-2">${cards}</div>
+        </div>`;
+      };
+
+      container.innerHTML = examSectionHtml
+        + buildEpaEditorList("epa1", "EPA1 門診處方評估", "border-indigo-200")
+        + buildEpaEditorList("epa2", "EPA2 門診處方藥品交付", "border-teal-200");
+    }
+
+    async function saveEditedExam(name, subj, idx) {
+      const scoreEl = document.getElementById(`editExamScore_${subj}_${idx}`);
+      const statusEl = document.getElementById(`editExamStatus_${subj}_${idx}`);
+      if (!scoreEl || !statusEl) return;
+      const score = parseFloat(scoreEl.value);
+      if (isNaN(score)) {
+        alert("請輸入有效的數字分數！");
+        return;
+      }
+      appData[name].exams[subj][idx].score = score;
+      appData[name].exams[subj][idx].status = statusEl.value;
+      if (currentStudent === name) renderDisplay();
+      if (displayMode === "multi") renderMultiBoard();
+      renderAdminTable();
+      await pushStudentToCloud(name);
+      alert(`已更新 ${name} 的「${subj}」成績並同步至雲端！`);
+    }
+
+    async function deleteEditedExam(name, subj, idx) {
+      if (!confirm(`確定要刪除 ${name} 的「${subj}」這筆筆試紀錄嗎？`)) return;
+      appData[name].exams[subj].splice(idx, 1);
+      if (appData[name].exams[subj].length === 0) delete appData[name].exams[subj];
+      renderHistoricalEditor(name);
+      if (currentStudent === name) renderDisplay();
+      if (displayMode === "multi") renderMultiBoard();
+      renderAdminTable();
+      await pushStudentToCloud(name);
+    }
+
+    async function deleteEditedEpa(name, type, idx) {
+      if (!confirm(`確定要刪除 ${name} 的 ${type.toUpperCase()} #${idx + 1} 紀錄嗎？`)) return;
+      appData[name][type].splice(idx, 1);
+      renderHistoricalEditor(name);
+      if (currentStudent === name) renderDisplay();
+      if (displayMode === "multi") renderMultiBoard();
+      renderAdminTable();
+      await pushStudentToCloud(name);
+    }
+
+    function openEpaEditModal(name, type, idx) {
+      const rec = appData[name][type][idx];
+      if (!rec) return;
+      const modal = document.getElementById("editModal");
+      const title = document.getElementById("editModalTitle");
+      const body = document.getElementById("editModalBody");
+      const itemNames = EPA_ITEMS[type];
+      const levelOptions = [
+        "Level 2a_教師在旁逐步協助",
+        "Level 2b_教師在旁必要時協助",
+        "Level 3a_教師事後全面確認",
+        "Level 3b_教師事後重點確認",
+        "Level 3c_必要時請教師確認",
+        "Level 4_獨立執行",
+        "Level 5_可指導他人"
+      ];
+
+      title.textContent = `編輯 ${name} — ${type.toUpperCase()} #${idx + 1}`;
+      const subItemsHtml = itemNames.map((nm, i) => {
+        const curItem = (rec.items && rec.items[i]) || { name: nm, rating: "2_符合預期表現", comment: "" };
+        return `
+          <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-800">${escapeHtmlAttr(nm)}</span>
+              <select id="modalItemRating_${i}" class="px-2 py-1 text-xs rounded border border-slate-300 bg-white">
+                <option value="2_符合預期表現" ${curItem.rating === "2_符合預期表現" ? "selected" : ""}>2_符合預期表現</option>
+                <option value="3_超過預期表現" ${curItem.rating === "3_超過預期表現" ? "selected" : ""}>3_超過預期表現</option>
+                <option value="1_不符預期表現" ${curItem.rating === "1_不符預期表現" ? "selected" : ""}>1_不符預期表現</option>
+                <option value="4_未觀察" ${curItem.rating === "4_未觀察" ? "selected" : ""}>4_未觀察</option>
+              </select>
+            </div>
+            <textarea id="modalItemComment_${i}" rows="2" class="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 bg-white resize-y">${escapeHtmlAttr(curItem.comment)}</textarea>
+          </div>
+        `;
+      }).join("");
+
+      body.innerHTML = `
+        <form onsubmit="event.preventDefault(); saveEditedEpa('${escapeHtmlAttr(name)}', '${type}', ${idx});" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">信賴等級</label>
+              <select id="modalEpaLevel" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">
+                ${levelOptions.map(opt => `<option value="${escapeHtmlAttr(opt)}" ${(rec.levelFull || rec.level) === opt ? "selected" : ""}>${escapeHtmlAttr(opt)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">手填日期</label>
+              <input id="modalEpaDate" type="text" value="${escapeHtmlAttr(rec.manualDate || "")}" placeholder="例如：2026-12-24" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">評核教師</label>
+              <input id="modalEpaEvaluator" type="text" value="${escapeHtmlAttr(rec.evaluator || "")}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <div class="space-y-2">${subItemsHtml}</div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">整體具體建議</label>
+            <textarea id="modalEpaOverall" rows="3" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs resize-y">${escapeHtmlAttr(rec.overallFeedback || "")}</textarea>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+            <button type="button" onclick="closeEditModal()" class="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">取消</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">儲存修改並同步雲端</button>
+          </div>
+        </form>
+      `;
+      modal.classList.remove("hidden");
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById("editModal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    async function saveEditedEpa(name, type, idx) {
+      const levelFull = document.getElementById("modalEpaLevel").value;
+      const manualDate = document.getElementById("modalEpaDate").value.trim();
+      const evaluator = document.getElementById("modalEpaEvaluator").value.trim();
+      const overallFeedback = document.getElementById("modalEpaOverall").value.trim();
+      const itemNames = EPA_ITEMS[type];
+      const items = itemNames.map((nm, i) => ({
+        name: nm,
+        rating: document.getElementById(`modalItemRating_${i}`).value,
+        comment: document.getElementById(`modalItemComment_${i}`).value.trim()
+      }));
+
+      appData[name][type][idx] = {
+        ...appData[name][type][idx],
+        level: shortLevel(levelFull),
+        levelFull,
+        manualDate,
+        evaluator,
+        overallFeedback,
+        items
+      };
+      closeEditModal();
+      renderHistoricalEditor(name);
+      if (currentStudent === name) renderDisplay();
+      if (displayMode === "multi") renderMultiBoard();
+      renderAdminTable();
+      await pushStudentToCloud(name);
+      alert(`已更新 ${name} 的 ${type.toUpperCase()} #${idx + 1} 並同步至雲端！`);
     }
 
     // Boot
