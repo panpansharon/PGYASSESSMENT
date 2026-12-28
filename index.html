@@ -31,7 +31,7 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div id="headerActionGroup" class="flex flex-wrap items-center gap-2">
         <span id="readOnlyBadge" class="hidden px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-600 border border-slate-200">
           純展示模式（唯讀）
         </span>
@@ -1370,6 +1370,8 @@
       
       const selBar = document.getElementById("studentSelectorBar");
       if (selBar) selBar.classList.toggle("hidden", mode === "final");
+      const hdrAct = document.getElementById("headerActionGroup");
+      if (hdrAct) hdrAct.classList.toggle("hidden", mode === "final");
 
       if (mode === "single") {
         renderDisplay();
