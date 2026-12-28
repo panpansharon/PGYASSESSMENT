@@ -798,12 +798,7 @@
       if (!currentStudent || !appData[currentStudent]) return;
       ensureStudentShape(currentStudent);
       const stu = appData[currentStudent];
-      const qList = getFinalQueue();
-      const qIdx = qList.indexOf(currentStudent);
-      const qStatusEl = document.getElementById("finalQueueStatus");
-      if (qStatusEl) {
-        qStatusEl.textContent = qIdx >= 0 ? `第 ${qIdx + 1} / ${qList.length} 位（${currentStudent}）` : `${currentStudent}`;
-      }
+
 
       document.getElementById("printStudentName").textContent = currentStudent + " — 評核總覽";
 
@@ -2061,6 +2056,12 @@
       if (!container || !currentStudent || !appData[currentStudent]) return;
       ensureStudentShape(currentStudent);
       const stu = appData[currentStudent];
+      const qList = getFinalQueue();
+      const qIdx = qList.indexOf(currentStudent);
+      const qStatusEl = document.getElementById("finalQueueStatus");
+      if (qStatusEl) {
+        qStatusEl.textContent = qIdx >= 0 ? `第 ${qIdx + 1} / ${qList.length} 位（${currentStudent}）` : `${currentStudent}`;
+      }
 
       // Gather student's public notes (keep EPA1, EPA2, and general/legacy notes — never drop!)
       const stuNotes = (publicNotesData || []).filter(n => (n.student || "").trim() === currentStudent);
