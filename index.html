@@ -1404,6 +1404,11 @@
       if (selBar) selBar.classList.toggle("hidden", mode === "final");
       const hdrAct = document.getElementById("headerActionGroup");
       if (hdrAct) hdrAct.classList.toggle("hidden", mode === "final");
+      const roNotesWrap = document.getElementById("readOnlyNotesWrapper");
+      if (roNotesWrap) {
+        if (mode === "final") roNotesWrap.classList.add("hidden");
+        else if (IS_READ_ONLY && urlParams.get("layout") !== "final") roNotesWrap.classList.remove("hidden");
+      }
 
       if (mode === "single") {
         renderDisplay();
@@ -2281,8 +2286,8 @@
               </div>
             </div>
 
-            ${buildEpaCard("EPA2 門診處方藥品交付", stu.epa2, epa2Notes, "border-teal-300", "text-teal-800", "bg-teal-50/40")}
             ${buildEpaCard("EPA1 門診處方評估", stu.epa1, epa1Notes, "border-indigo-300", "text-indigo-800", "bg-indigo-50/40")}
+            ${buildEpaCard("EPA2 門診處方藥品交付", stu.epa2, epa2Notes, "border-teal-300", "text-teal-800", "bg-teal-50/40")}
           </div>
 
           <!-- RIGHT COLUMN (7/12): EPA1 Qual -> EPA2 Qual -> General Notes -> Empty Meeting Summary -->
