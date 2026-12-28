@@ -177,11 +177,19 @@
 
         <!-- Add Note Form -->
         <form id="publicNoteForm" onsubmit="event.preventDefault(); submitPublicNote();" class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">對象學員</label>
               <select id="publicNoteStudent" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
                 <option value="全體">全體學員</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">EPA 項目</label>
+              <select id="publicNoteEpaType" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                <option value="">不指定</option>
+                <option value="EPA1 門診處方評估">EPA1 門診處方評估</option>
+                <option value="EPA2 門診處方藥品交付">EPA2 門診處方藥品交付</option>
               </select>
             </div>
             <div>
@@ -1769,6 +1777,22 @@
                 const raw = String(n.content || "");
                 const lines = raw.split("\n");
                 const first = lines[0] || "";
+                const epaMatch = first.match(/^\[(EPA[12][^\]]*)\]\s*(.*)$/);
+                if (epaMatch) {
+                  const epaTag = epaMatch[1];
+                  const levelTag = (epaMatch[2] || "").trim();
+                  const rest = lines.slice(1).join("\n").trim();
+                  const epaBadgeCls = epaTag.startsWith("EPA1")
+                    ? "bg-indigo-100 text-indigo-800 border-indigo-300"
+                    : "bg-teal-100 text-teal-800 border-teal-300";
+                  return `<div class="space-y-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="inline-block px-2.5 py-0.5 text-xs font-bold rounded-md border ${epaBadgeCls}">${escapeHtmlAttr(epaTag)}</span>
+                      ${levelTag ? `<span class="inline-block px-2.5 py-0.5 text-xs font-bold rounded-full border ${getLevelBadgeClass(levelTag)}">${escapeHtmlAttr(levelTag)}</span>` : ""}
+                    </div>
+                    ${rest ? `<p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtmlAttr(rest)}</p>` : ""}
+                  </div>`;
+                }
                 if (first.startsWith("Level ")) {
                   const rest = lines.slice(1).join("\n").trim();
                   return `<div class="space-y-1.5">
@@ -1786,14 +1810,20 @@
 
     async function submitPublicNote() {
       const student = document.getElementById("publicNoteStudent").value;
+      const epaEl = document.getElementById("publicNoteEpaType");
+      const epaVal = epaEl ? epaEl.value : "";
       const levelEl = document.getElementById("publicNoteLevel");
       const levelVal = levelEl ? levelEl.value : "";
       const author = document.getElementById("publicNoteAuthor").value.trim() || "匿名";
       const rawContent = document.getElementById("publicNoteContent").value.trim();
       const btn = document.getElementById("publicNoteSubmitBtn");
       const status = document.getElementById("publicNoteSubmitStatus");
-      if (!rawContent && !levelVal) return;
-      const content = levelVal ? (rawContent ? `${levelVal}\n${rawContent}` : levelVal) : rawContent;
+      if (!rawContent && !levelVal && !epaVal) return;
+      const metaParts = [];
+      if (epaVal) metaParts.push(`[${epaVal}]`);
+      if (levelVal) metaParts.push(levelVal);
+      const headerLine = metaParts.join(" ");
+      const content = headerLine ? (rawContent ? `${headerLine}\n${rawContent}` : headerLine) : rawContent;
 
       if (btn) btn.disabled = true;
       if (status) status.textContent = "送出中...";
@@ -1809,6 +1839,7 @@
           publicNotesData.push(json.note);
           document.getElementById("publicNoteContent").value = "";
           if (levelEl) levelEl.value = "";
+          if (epaEl) epaEl.value = "";
           if (status) status.textContent = "留言已發佈 ✓";
           renderPublicNotes();
           setTimeout(() => { if (status) status.textContent = ""; }, 2000);
