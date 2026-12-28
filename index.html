@@ -99,9 +99,12 @@
               學員列表（請勾選要同時呈現的學員）
               <span id="multiSelectedCount" class="ml-2 text-xs font-semibold text-indigo-600"></span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <button onclick="selectAllMulti(true)" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">全選</button>
               <button onclick="selectAllMulti(false)" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700">全部取消</button>
+              <button onclick="launchFinalDashboardFromSelection()" class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                產生最終成果 Dashboard →
+              </button>
             </div>
           </div>
           <div id="multiCheckboxList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-2"></div>
@@ -110,8 +113,24 @@
       </div>
 
 
-      <!-- ==================== FINAL DASHBOARD (一頁式極簡版) ==================== -->
+      <!-- ==================== FINAL DASHBOARD (勾選學員 → 逐位展示 → 下載/列印) ==================== -->
       <div id="finalDashboardPanel" class="hidden space-y-3">
+        <div id="finalQueueBar" class="bg-white rounded-xl border border-slate-200 px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 no-print">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold text-slate-700">勾選展示清單：</span>
+            <span id="finalQueueStatus" class="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full"></span>
+            <button onclick="prevQueueStudent()" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">◀ 上一位</button>
+            <button onclick="nextQueueStudent()" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white transition">下一位 ▶</button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="setDisplayMode('multi')" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+              ← 返回勾選學員
+            </button>
+            <button onclick="window.print()" class="px-3 py-1 text-xs font-semibold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              列印 / 下載 PDF
+            </button>
+          </div>
+        </div>
         <div id="finalDashboardContent" class="space-y-4"></div>
       </div>
 
@@ -174,82 +193,6 @@
         <div id="feedbackContainer" class="space-y-6"></div>
       </div>
       </div> <!-- end singleStudentPanel -->
-
-      <!-- ==================== PUBLIC NOTES / COMMENTS BOARD ==================== -->
-      <div id="publicNotesSection" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">公開留言記事本（評價與感想）</h2>
-            
-          </div>
-          <button onclick="loadPublicNotes()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
-            重新整理留言
-          </button>
-        </div>
-
-        <!-- Add Note Form -->
-        <form id="publicNoteForm" onsubmit="event.preventDefault(); submitPublicNote();" class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">對象學員（可選或自訂）</label>
-              <select id="publicNoteStudent" onchange="toggleCustomNoteStudent(this.value)" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                <option value="全體">全體學員</option>
-              </select>
-              <input id="publicNoteCustomStudent" type="text" placeholder="請輸入新成員姓名..."
-                class="hidden mt-1.5 w-full px-3 py-1.5 text-xs rounded-lg border border-indigo-300 bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">EPA 項目</label>
-              <select id="publicNoteEpaType" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                <option value="">不指定</option>
-                <option value="EPA1 門診處方評估">EPA1 門診處方評估</option>
-                <option value="EPA2 門診處方藥品交付">EPA2 門診處方藥品交付</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">信賴等級</label>
-              <select id="publicNoteLevel" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                <option value="">不指定（僅文字留言）</option>
-                <option value="Level 2a_教師在旁逐步協助">Level 2a_教師在旁逐步協助</option>
-                <option value="Level 2b_教師在旁必要時協助">Level 2b_教師在旁必要時協助</option>
-                <option value="Level 3a_教師事後逐項確認">Level 3a_教師事後逐項確認</option>
-                <option value="Level 3b_教師事後重點確認">Level 3b_教師事後重點確認</option>
-                <option value="Level 3c_必要時請教師確認">Level 3c_必要時請教師確認</option>
-                <option value="Level 4_獨立執行">Level 4_獨立執行</option>
-                <option value="Level 5_可指導他人">Level 5_可指導他人</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">留言者 / 稱呼（選填）</label>
-              <input id="publicNoteAuthor" type="text" placeholder="例如：王老師（未填顯示匿名）"
-                class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">評價或感想內容</label>
-            <textarea id="publicNoteContent" rows="2" required placeholder="寫下你的評價、鼓勵或感想..."
-              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-y"></textarea>
-          </div>
-          <div class="flex items-center justify-end gap-2">
-            <span id="publicNoteSubmitStatus" class="text-xs text-slate-500"></span>
-            <button id="publicNoteSubmitBtn" type="submit" class="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition">
-              發佈留言
-            </button>
-          </div>
-        </form>
-
-        <!-- Comments List -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-700">所有留言（<span id="publicNotesCount">0</span> 則）</span>
-          </div>
-          <div id="publicNotesList" class="space-y-3">
-            <div class="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-              正在讀取雲端留言...
-            </div>
-          </div>
-        </div>
-      </div>
 
     </section>
 
@@ -397,6 +340,83 @@
         </div>
         <div id="historicalEditorContent" class="space-y-5"></div>
       </div>
+
+      <!-- ==================== PUBLIC NOTES / COMMENTS BOARD ==================== -->
+      <div id="publicNotesSection" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">公開留言記事本管理（老師後台）</h2>
+            
+          </div>
+          <button onclick="loadPublicNotes()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            重新整理留言
+          </button>
+        </div>
+
+        <!-- Add Note Form -->
+        <form id="publicNoteForm" onsubmit="event.preventDefault(); submitPublicNote();" class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">對象學員（可選或自訂）</label>
+              <select id="publicNoteStudent" onchange="toggleCustomNoteStudent(this.value)" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                <option value="全體">全體學員</option>
+              </select>
+              <input id="publicNoteCustomStudent" type="text" placeholder="請輸入新成員姓名..."
+                class="hidden mt-1.5 w-full px-3 py-1.5 text-xs rounded-lg border border-indigo-300 bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">EPA 項目</label>
+              <select id="publicNoteEpaType" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                <option value="">不指定</option>
+                <option value="EPA1 門診處方評估">EPA1 門診處方評估</option>
+                <option value="EPA2 門診處方藥品交付">EPA2 門診處方藥品交付</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">信賴等級</label>
+              <select id="publicNoteLevel" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                <option value="">不指定（僅文字留言）</option>
+                <option value="Level 2a_教師在旁逐步協助">Level 2a_教師在旁逐步協助</option>
+                <option value="Level 2b_教師在旁必要時協助">Level 2b_教師在旁必要時協助</option>
+                <option value="Level 3a_教師事後逐項確認">Level 3a_教師事後逐項確認</option>
+                <option value="Level 3b_教師事後重點確認">Level 3b_教師事後重點確認</option>
+                <option value="Level 3c_必要時請教師確認">Level 3c_必要時請教師確認</option>
+                <option value="Level 4_獨立執行">Level 4_獨立執行</option>
+                <option value="Level 5_可指導他人">Level 5_可指導他人</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">留言者 / 稱呼（選填）</label>
+              <input id="publicNoteAuthor" type="text" placeholder="例如：王老師（未填顯示匿名）"
+                class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">評價或感想內容</label>
+            <textarea id="publicNoteContent" rows="2" required placeholder="寫下你的評價、鼓勵或感想..."
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-y"></textarea>
+          </div>
+          <div class="flex items-center justify-end gap-2">
+            <span id="publicNoteSubmitStatus" class="text-xs text-slate-500"></span>
+            <button id="publicNoteSubmitBtn" type="submit" class="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition">
+              發佈留言
+            </button>
+          </div>
+        </form>
+
+        <!-- Comments List -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">所有留言（<span id="publicNotesCount">0</span> 則）</span>
+          </div>
+          <div id="publicNotesList" class="space-y-3">
+            <div class="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+              正在讀取雲端留言...
+            </div>
+          </div>
+        </div>
+      </div>
+
 
       <!-- Manage Records Table -->
       <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
@@ -778,6 +798,12 @@
       if (!currentStudent || !appData[currentStudent]) return;
       ensureStudentShape(currentStudent);
       const stu = appData[currentStudent];
+      const qList = getFinalQueue();
+      const qIdx = qList.indexOf(currentStudent);
+      const qStatusEl = document.getElementById("finalQueueStatus");
+      if (qStatusEl) {
+        qStatusEl.textContent = qIdx >= 0 ? `第 ${qIdx + 1} / ${qList.length} 位（${currentStudent}）` : `${currentStudent}`;
+      }
 
       document.getElementById("printStudentName").textContent = currentStudent + " — 評核總覽";
 
@@ -1346,7 +1372,7 @@
       if (multiPanel) multiPanel.classList.toggle("hidden", mode !== "multi");
       if (finalPanel) finalPanel.classList.toggle("hidden", mode !== "final");
       if (singleWrap) singleWrap.classList.toggle("hidden", mode === "multi");
-      if (publicNotesSec) publicNotesSec.classList.toggle("hidden", mode === "final");
+      
       const selBar = document.getElementById("studentSelectorBar");
       if (selBar) selBar.classList.toggle("hidden", mode === "final");
 
@@ -1949,6 +1975,44 @@
     }
 
 
+
+    function getFinalQueue() {
+      const all = getSortedStudents();
+      if (selectedMultiStudents && selectedMultiStudents.size > 0) {
+        const q = all.filter(s => selectedMultiStudents.has(s));
+        if (q.length > 0) return q;
+      }
+      return all;
+    }
+
+    function launchFinalDashboardFromSelection() {
+      const queue = getFinalQueue();
+      if (queue.length === 0) {
+        alert("請至少勾選一位學員！");
+        return;
+      }
+      currentStudent = queue[0];
+      setDisplayMode("final");
+    }
+
+    function prevQueueStudent() {
+      const queue = getFinalQueue();
+      if (queue.length === 0) return;
+      const idx = queue.indexOf(currentStudent);
+      const nextIdx = idx > 0 ? idx - 1 : queue.length - 1;
+      currentStudent = queue[nextIdx];
+      renderFinalDashboard();
+    }
+
+    function nextQueueStudent() {
+      const queue = getFinalQueue();
+      if (queue.length === 0) return;
+      const idx = queue.indexOf(currentStudent);
+      const nextIdx = (idx >= 0 && idx < queue.length - 1) ? idx + 1 : 0;
+      currentStudent = queue[nextIdx];
+      renderFinalDashboard();
+    }
+
     function copyFinalDashboardLink() {
       const base = window.location.href.split("?")[0].split("#")[0];
       const viewUrl = base + `?mode=view&layout=final&students=${encodeURIComponent(currentStudent || "")}`;
@@ -2142,11 +2206,11 @@
                   ${stu.note ? `<span class="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">${escapeHtmlAttr(stu.note)}</span>` : ""}
                 </div>
                 <div class="flex items-center gap-1 no-print">
-                  <button onclick="prevStudent()" class="px-2 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50 text-slate-600" title="上一位">◀</button>
+                  <button onclick="prevQueueStudent()" class="px-2 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50 text-slate-600" title="上一位">◀</button>
                   <select onchange="selectStudent(this.value)" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    ${getSortedStudents().map(s => `<option value="${escapeHtmlAttr(s)}" ${s === currentStudent ? "selected" : ""}>${escapeHtmlAttr(s)}</option>`).join("")}
+                    ${qList.map(s => `<option value="${escapeHtmlAttr(s)}" ${s === currentStudent ? "selected" : ""}>${escapeHtmlAttr(s)}</option>`).join("")}
                   </select>
-                  <button onclick="nextStudent()" class="px-2 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50 text-slate-600" title="下一位">▶</button>
+                  <button onclick="nextQueueStudent()" class="px-2 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50 text-slate-600" title="下一位">▶</button>
                 </div>
               </div>
               <div class="grid grid-cols-5 gap-1.5">${progHtml}</div>
@@ -2199,7 +2263,8 @@
     refreshAllUI();
     syncFromCloud();
     loadPublicNotes();
-    if (urlParams.get('mode') !== 'admin') setDisplayMode('final');
+    if (urlParams.get('layout') === 'final') setDisplayMode('final');
+    else if (urlParams.get('mode') !== 'admin') setDisplayMode('multi');
     if (urlParams.get('mode') === 'admin') switchView('admin');
   </script>
 </body>
