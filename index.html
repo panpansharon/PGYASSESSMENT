@@ -194,6 +194,20 @@
       </div>
       </div> <!-- end singleStudentPanel -->
 
+      <!-- ==================== READ-ONLY VIEW: PUBLIC COMMENT SECTION (ONLY VISIBLE IN ?mode=view) ==================== -->
+      <div id="readOnlyNotesWrapper" class="hidden bg-white rounded-xl border-2 border-indigo-200 p-5 shadow-sm space-y-4 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">公開留言記事本（純展示模式留言區）</h2>
+            <p class="text-xs text-slate-500 mt-0.5">在此留下的評價與信賴等級會即時同步至雲端，並自動連動至「最終成果 Dashboard」。</p>
+          </div>
+          <button onclick="loadPublicNotes()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            重新整理留言
+          </button>
+        </div>
+        <div id="readOnlyNotesMount"></div>
+      </div>
+
     </section>
 
     <!-- ==================== ADMIN VIEW ==================== -->
@@ -518,6 +532,7 @@
       if (!Array.isArray(appData[name].epa2)) appData[name].epa2 = [];
       if (!appData[name].progress) appData[name].progress = {};
       if (typeof appData[name].note !== "string") appData[name].note = "";
+      if (typeof appData[name].meetingSummary !== "string") appData[name].meetingSummary = "";
       STAGES.forEach(st => {
         if (!appData[name].progress[st]) {
           appData[name].progress[st] = { status: "pending", date: "" };
@@ -1131,7 +1146,7 @@
     function copyReadOnlyLink() {
       const base = window.location.href.split("?")[0].split("#")[0];
       let chosen = [];
-      if (displayMode === "multi" && selectedMultiStudents.size > 0) {
+      if (selectedMultiStudents && selectedMultiStudents.size > 0) {
         chosen = getSortedStudents().filter(s => selectedMultiStudents.has(s));
       } else if (currentStudent) {
         chosen = [currentStudent];
@@ -1161,9 +1176,26 @@
       if (sw) sw.classList.add("hidden");
       const copyBtn = document.getElementById("copyReadOnlyBtn");
       if (copyBtn) copyBtn.classList.add("hidden");
-      if (ALLOWED_STUDENTS && ALLOWED_STUDENTS.length > 1) {
+      const copyFinalBtn = document.getElementById("copyFinalLinkBtn");
+      if (copyFinalBtn) copyFinalBtn.classList.add("hidden");
+      const isFinalLayout = urlParams.get("layout") === "final";
+      if (!isFinalLayout) {
+        const roWrap = document.getElementById("readOnlyNotesWrapper");
+        const roMount = document.getElementById("readOnlyNotesMount");
+        const pubSec = document.getElementById("publicNotesSection");
+        if (roWrap && roMount && pubSec) {
+          roMount.appendChild(pubSec);
+          roWrap.classList.remove("hidden");
+        }
+      }
+      if (ALLOWED_STUDENTS && ALLOWED_STUDENTS.length > 0) {
         selectedMultiStudents = new Set(ALLOWED_STUDENTS);
-        setDisplayMode("multi");
+        if (isFinalLayout) {
+          currentStudent = ALLOWED_STUDENTS[0];
+          setDisplayMode("final");
+        } else if (ALLOWED_STUDENTS.length > 1) {
+          setDisplayMode("multi");
+        }
       }
     }
 
@@ -2012,10 +2044,19 @@
 
     function copyFinalDashboardLink() {
       const base = window.location.href.split("?")[0].split("#")[0];
-      const viewUrl = base + `?mode=view&layout=final&students=${encodeURIComponent(currentStudent || "")}`;
+      let chosen = [];
+      if (selectedMultiStudents && selectedMultiStudents.size > 0) {
+        chosen = getSortedStudents().filter(s => selectedMultiStudents.has(s));
+      } else if (currentStudent) {
+        chosen = [currentStudent];
+      }
+      const query = chosen.length > 0
+        ? `?mode=view&layout=final&students=${encodeURIComponent(chosen.join(","))}`
+        : `?mode=view&layout=final`;
+      const viewUrl = base + query;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(viewUrl).then(() => {
-          alert(`已複製「${currentStudent}」的最終成果 Dashboard 連結：\n` + viewUrl);
+          alert(`已複製最終成果 Dashboard 連結（共 ${chosen.length > 0 ? chosen.length : "全部"} 位：${chosen.length > 0 ? chosen.join("、") : "全部"}）：\n` + viewUrl);
         }).catch(() => prompt("請手動複製最終成果連結：", viewUrl));
       } else {
         prompt("請手動複製最終成果連結：", viewUrl);
@@ -2041,16 +2082,33 @@
       return { epa: "general", epaTag: "", level: "", text: raw.trim() };
     }
 
-    function getMeetingSummaryLocal(student) {
+    function getMeetingSummaryCloud(student) {
+      if (appData[student] && typeof appData[student].meetingSummary === "string" && appData[student].meetingSummary !== "") {
+        return appData[student].meetingSummary;
+      }
       try {
         return localStorage.getItem("rx_meeting_summary_" + student) || "";
       } catch (e) { return ""; }
     }
 
-    function saveMeetingSummaryLocal(student, val) {
+    async function saveMeetingSummaryCloud(student, val) {
+      if (!student) return;
+      ensureStudentShape(student);
+      appData[student].meetingSummary = val;
       try {
         localStorage.setItem("rx_meeting_summary_" + student, val);
       } catch (e) {}
+      const stEl = document.getElementById("meetingSummarySaveStatus");
+      if (stEl) {
+        stEl.textContent = "雲端同步中...";
+        stEl.className = "text-[11px] font-semibold text-amber-700";
+      }
+      await pushStudentToCloud(student);
+      if (stEl) {
+        stEl.textContent = "已儲存至雲端 ✓";
+        stEl.className = "text-[11px] font-semibold text-emerald-700";
+        setTimeout(() => { if (stEl) stEl.textContent = ""; }, 2500);
+      }
     }
 
     function renderFinalDashboard() {
@@ -2195,7 +2253,7 @@
         `;
       };
 
-      const savedSummary = getMeetingSummaryLocal(currentStudent);
+      const savedSummary = getMeetingSummaryCloud(currentStudent);
 
       // Balanced Asymmetric 2-Column Layout (Left 5/12, Right 7/12 on lg+)
       container.innerHTML = `
@@ -2241,9 +2299,12 @@
               </div>
             ` : ""}
             <div class="rounded-xl bg-amber-100/80 border-2 border-amber-400 p-4 shadow-sm">
-              <label class="block text-sm font-extrabold text-amber-950 mb-1.5">開會總結與建議（僅存本機，不影響原始資料）</label>
-              <textarea rows="4" onchange="saveMeetingSummaryLocal('${escapeHtmlAttr(currentStudent)}', this.value)"
-                placeholder="（空白供開會記錄使用）"
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label class="block text-sm font-extrabold text-amber-950">開會總結與建議</label>
+                <span id="meetingSummarySaveStatus" class="text-[11px] font-semibold text-amber-800/80 no-print">離開輸入框自動同步雲端</span>
+              </div>
+              <textarea rows="4" onchange="saveMeetingSummaryCloud('${escapeHtmlAttr(currentStudent)}', this.value)"
+                placeholder="（空白供開會記錄使用，填寫後會自動留存並同步至雲端）"
                 class="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y">${escapeHtmlAttr(savedSummary)}</textarea>
             </div>
           </div>
