@@ -61,12 +61,15 @@
       <!-- Student Selector Bar -->
       <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 no-print">
         <div class="flex items-center gap-2 flex-wrap">
-          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 mr-2">
+          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 mr-2 flex-wrap gap-0.5">
             <button id="modeSingleBtn" onclick="setDisplayMode('single')" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition">
               單一學員
             </button>
             <button id="modeMultiBtn" onclick="setDisplayMode('multi')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
               多學員展示板（可複選）
+            </button>
+            <button id="modeFinalBtn" onclick="setDisplayMode('final')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+              最終成果 Dashboard
             </button>
           </div>
           <div id="singleSelectorWrap" class="flex items-center gap-2">
@@ -76,6 +79,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <button id="copyFinalLinkBtn" onclick="copyFinalDashboardLink()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition">
+            複製最終成果連結
+          </button>
           <button id="copyReadOnlyBtn" onclick="copyReadOnlyLink()" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition">
             複製純展示連結
           </button>
@@ -101,6 +107,23 @@
           <div id="multiCheckboxList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-2"></div>
         </div>
         <div id="multiBoardContainer" class="space-y-6"></div>
+      </div>
+
+
+      <!-- ==================== FINAL DASHBOARD (一頁式 2x2 最終成果) ==================== -->
+      <div id="finalDashboardPanel" class="hidden space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2 no-print">
+          <div class="flex items-center gap-2 text-xs text-slate-600">
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">一頁式最終成果</span>
+            <span>快捷鍵：<kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[11px]">Alt + D</kbd> 一鍵切換</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="prevStudent()" class="px-2.5 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50">◀ 上一位</button>
+            <button onclick="nextStudent()" class="px-2.5 py-1 text-xs rounded border border-slate-200 hover:bg-slate-50">下一位 ▶</button>
+            <button onclick="window.print()" class="px-3 py-1 text-xs font-semibold rounded bg-slate-800 text-white hover:bg-slate-900">列印 / 匯出一頁 PDF</button>
+          </div>
+        </div>
+        <div id="finalDashboardContent" class="space-y-4"></div>
       </div>
 
       <div id="singleStudentPanel" class="space-y-6">
@@ -179,10 +202,12 @@
         <form id="publicNoteForm" onsubmit="event.preventDefault(); submitPublicNote();" class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">對象學員</label>
-              <select id="publicNoteStudent" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">對象學員（可選或自訂）</label>
+              <select id="publicNoteStudent" onchange="toggleCustomNoteStudent(this.value)" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400">
                 <option value="全體">全體學員</option>
               </select>
+              <input id="publicNoteCustomStudent" type="text" placeholder="請輸入新成員姓名..."
+                class="hidden mt-1.5 w-full px-3 py-1.5 text-xs rounded-lg border border-indigo-300 bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">EPA 項目</label>
@@ -651,7 +676,7 @@
 
     function selectStudent(name) {
       currentStudent = name;
-      renderDisplay();
+      if (displayMode === 'final') renderFinalDashboard(); else renderDisplay();
     }
 
     function prevStudent() {
@@ -1312,27 +1337,33 @@
       displayMode = mode;
       const singlePanel = document.getElementById("singleStudentPanel");
       const multiPanel = document.getElementById("multiStudentPanel");
+      const finalPanel = document.getElementById("finalDashboardPanel");
       const singleWrap = document.getElementById("singleSelectorWrap");
       const btnSingle = document.getElementById("modeSingleBtn");
       const btnMulti = document.getElementById("modeMultiBtn");
+      const btnFinal = document.getElementById("modeFinalBtn");
+
+      const activeCls = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+      const idleCls = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+
+      if (btnSingle) btnSingle.className = mode === "single" ? activeCls : idleCls;
+      if (btnMulti) btnMulti.className = mode === "multi" ? activeCls : idleCls;
+      if (btnFinal) btnFinal.className = mode === "final" ? activeCls : idleCls;
+
+      if (singlePanel) singlePanel.classList.toggle("hidden", mode !== "single");
+      if (multiPanel) multiPanel.classList.toggle("hidden", mode !== "multi");
+      if (finalPanel) finalPanel.classList.toggle("hidden", mode !== "final");
+      if (singleWrap) singleWrap.classList.toggle("hidden", mode === "multi");
 
       if (mode === "single") {
-        if (singlePanel) singlePanel.classList.remove("hidden");
-        if (singleWrap) singleWrap.classList.remove("hidden");
-        if (multiPanel) multiPanel.classList.add("hidden");
-        if (btnSingle) btnSingle.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
-        if (btnMulti) btnMulti.className = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
         renderDisplay();
-      } else {
-        if (singlePanel) singlePanel.classList.add("hidden");
-        if (singleWrap) singleWrap.classList.add("hidden");
-        if (multiPanel) multiPanel.classList.remove("hidden");
-        if (btnMulti) btnMulti.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
-        if (btnSingle) btnSingle.className = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+      } else if (mode === "multi") {
         if (selectedMultiStudents.size === 0) {
           getSortedStudents().forEach(s => selectedMultiStudents.add(s));
         }
         renderMultiBoard();
+      } else if (mode === "final") {
+        renderFinalDashboard();
       }
     }
 
@@ -1715,14 +1746,29 @@
     let publicNotesData = [];
     let editingNoteId = null;
 
+    function toggleCustomNoteStudent(val) {
+      const customEl = document.getElementById("publicNoteCustomStudent");
+      if (!customEl) return;
+      if (val === "__CUSTOM__") {
+        customEl.classList.remove("hidden");
+        customEl.focus();
+      } else {
+        customEl.classList.add("hidden");
+        customEl.value = "";
+      }
+    }
+
     function populatePublicNoteStudentSelect() {
       const sel = document.getElementById("publicNoteStudent");
       if (!sel) return;
       const students = getSortedStudents();
       const prev = sel.value;
-      sel.innerHTML = `<option value="全體">全體學員</option>` + students.map(s => `<option value="${escapeHtmlAttr(s)}">${escapeHtmlAttr(s)}</option>`).join("");
-      if (prev && (prev === "全體" || students.includes(prev))) sel.value = prev;
+      sel.innerHTML = `<option value="全體">全體學員</option>`
+        + students.map(s => `<option value="${escapeHtmlAttr(s)}">${escapeHtmlAttr(s)}</option>`).join("")
+        + `<option value="__CUSTOM__">＋ 自行新增成員...</option>`;
+      if (prev && (prev === "全體" || prev === "__CUSTOM__" || students.includes(prev))) sel.value = prev;
       else if (currentStudent && students.includes(currentStudent)) sel.value = currentStudent;
+      toggleCustomNoteStudent(sel.value);
     }
 
     async function loadPublicNotes() {
@@ -1733,6 +1779,7 @@
         const notes = await res.json();
         publicNotesData = Array.isArray(notes) ? notes : [];
         renderPublicNotes();
+        if (displayMode === 'final') renderFinalDashboard();
       } catch (err) {
         if (listEl) {
           listEl.innerHTML = `<div class="text-xs text-rose-500 text-center py-4 bg-rose-50 rounded-lg border border-rose-200">留言讀取失敗，請確認 Apps Script 已更新為「新版本」並部署。</div>`;
@@ -1809,7 +1856,17 @@
     }
 
     async function submitPublicNote() {
-      const student = document.getElementById("publicNoteStudent").value;
+      let student = document.getElementById("publicNoteStudent").value;
+      if (student === "__CUSTOM__") {
+        const customInput = document.getElementById("publicNoteCustomStudent");
+        const customName = customInput ? customInput.value.trim() : "";
+        if (!customName) {
+          alert("請輸入新成員姓名！");
+          if (customInput) customInput.focus();
+          return;
+        }
+        student = customName;
+      }
       const epaEl = document.getElementById("publicNoteEpaType");
       const epaVal = epaEl ? epaEl.value : "";
       const levelEl = document.getElementById("publicNoteLevel");
@@ -1842,6 +1899,7 @@
           if (epaEl) epaEl.value = "";
           if (status) status.textContent = "留言已發佈 ✓";
           renderPublicNotes();
+        if (displayMode === 'final') renderFinalDashboard();
           setTimeout(() => { if (status) status.textContent = ""; }, 2000);
         } else {
           throw new Error(json.error || "送出失敗");
@@ -1886,6 +1944,7 @@
           }
           editingNoteId = null;
           renderPublicNotes();
+        if (displayMode === 'final') renderFinalDashboard();
         } else {
           throw new Error(json.error || "更新失敗");
         }
@@ -1894,6 +1953,243 @@
       }
     }
 
+
+    function copyFinalDashboardLink() {
+      const base = window.location.href.split("?")[0].split("#")[0];
+      const viewUrl = base + `?mode=view&layout=final&students=${encodeURIComponent(currentStudent || "")}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(viewUrl).then(() => {
+          alert(`已複製「${currentStudent}」的最終成果 Dashboard 連結：\n` + viewUrl);
+        }).catch(() => prompt("請手動複製最終成果連結：", viewUrl));
+      } else {
+        prompt("請手動複製最終成果連結：", viewUrl);
+      }
+    }
+
+    function parseNoteMeta(n) {
+      const raw = String(n.content || "");
+      const lines = raw.split("\n");
+      const first = lines[0] || "";
+      const epaMatch = first.match(/^\[(EPA[12][^\]]*)\]\s*(.*)$/);
+      if (epaMatch) {
+        return {
+          epa: epaMatch[1].startsWith("EPA1") ? "epa1" : "epa2",
+          epaTag: epaMatch[1],
+          level: (epaMatch[2] || "").trim(),
+          text: lines.slice(1).join("\n").trim()
+        };
+      }
+      if (first.startsWith("Level ")) {
+        return { epa: "general", epaTag: "", level: first.trim(), text: lines.slice(1).join("\n").trim() };
+      }
+      return { epa: "general", epaTag: "", level: "", text: raw.trim() };
+    }
+
+    function getMeetingSummaryLocal(student) {
+      try {
+        return localStorage.getItem("rx_meeting_summary_" + student) || "";
+      } catch (e) { return ""; }
+    }
+
+    function saveMeetingSummaryLocal(student, val) {
+      try {
+        localStorage.setItem("rx_meeting_summary_" + student, val);
+      } catch (e) {}
+    }
+
+    function renderFinalDashboard() {
+      const container = document.getElementById("finalDashboardContent");
+      if (!container || !currentStudent || !appData[currentStudent]) return;
+      ensureStudentShape(currentStudent);
+      const stu = appData[currentStudent];
+
+      // Gather student's public notes (keep EPA1, EPA2, and general/legacy notes — never drop!)
+      const stuNotes = (publicNotesData || []).filter(n => (n.student || "").trim() === currentStudent);
+      const epa1Notes = [];
+      const epa2Notes = [];
+      const generalNotes = [];
+      stuNotes.forEach(n => {
+        const meta = parseNoteMeta(n);
+        const item = { author: n.author || "匿名", level: meta.level, text: meta.text, time: n.time || "", epaTag: meta.epaTag || "" };
+        if (meta.epa === "epa1") epa1Notes.push(item);
+        else if (meta.epa === "epa2") epa2Notes.push(item);
+        else generalNotes.push(item);
+      });
+
+      // Top-Left: Name + Note + Progress Bar + Exams
+      const progHtml = STAGES.map(st => {
+        const item = (stu.progress && stu.progress[st]) || { status: "pending", date: "" };
+        const cls = item.status === "done" ? "bg-indigo-600 text-white border-indigo-600"
+                  : item.status === "in_progress" ? "bg-indigo-100 text-indigo-800 border-indigo-300"
+                  : "bg-slate-50 text-slate-400 border-slate-200";
+        return `<div class="flex flex-col items-center">
+          <div class="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-bold ${cls}">${item.status === "done" ? "✓" : (item.status === "in_progress" ? "●" : "")}</div>
+          <span class="text-[11px] font-bold text-slate-700 mt-1">${st}</span>
+          <span class="text-[10px] text-slate-400">${item.date || "—"}</span>
+        </div>`;
+      }).join("");
+
+      const examsHtml = EXAM_SUBJECTS.map(subj => {
+        const recs = (stu.exams && stu.exams[subj]) || [];
+        if (recs.length === 0) {
+          return `<div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+            <div class="text-[10px] font-semibold text-slate-500 truncate">${subj}</div>
+            <div class="text-base font-bold text-slate-300 mt-0.5">未測驗</div>
+          </div>`;
+        }
+        const best = Math.max(...recs.map(r => Number(r.score || 0)));
+        const passed = recs.some(r => r.status === "及格" || Number(r.score) >= 80);
+        const trail = recs.map(r => r.score).join(" → ");
+        return `<div class="rounded-lg border ${passed ? "border-emerald-200 bg-emerald-50/40" : "border-rose-200 bg-rose-50/40"} p-2.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[10px] font-semibold text-slate-600 truncate">${subj}</span>
+            <span class="text-[9px] px-1.5 py-0.5 rounded-full font-bold ${passed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}">${passed ? "及格" : "不及格"}</span>
+          </div>
+          <div class="text-xl font-extrabold ${passed ? "text-emerald-700" : "text-rose-600"} leading-tight mt-0.5">${best}<span class="text-[10px] font-normal ml-0.5">分</span></div>
+          <div class="text-[9px] text-slate-400 truncate mt-0.5">歷次：${trail}</div>
+        </div>`;
+      }).join("");
+
+      // Helper for EPA Card with FULL sub-item titles (e.g. "I. 蒐集處方評估所需資訊與判讀")
+      const buildEpaCard = (title, list, notesList, borderClr, textClr, cardBgCls) => {
+        const count = list.length;
+        const best = count > 0
+          ? list.reduce((acc, cur) => levelRank(cur.level) > levelRank(acc) ? shortLevel(cur.level) : acc, shortLevel(list[0].level))
+          : "—";
+        const countsMap = {};
+        list.forEach(it => { const k = shortLevel(it.level); countsMap[k] = (countsMap[k] || 0) + 1; });
+        const distHtml = Object.entries(countsMap).map(([k, v]) => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">${k} × ${v}</span>`).join(" ");
+
+        const compactEpaCards = list.length === 0
+          ? `<div class="text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200 p-3 text-center">尚無評核紀錄</div>`
+          : list.map((rec, idx) => {
+              const itemsPills = (rec.items || []).map(it => {
+                const isBad = String(it.rating || "").includes("不符");
+                const isUnobs = String(it.rating || "").includes("未觀察");
+                const rCls = isBad ? "bg-rose-100 text-rose-700" : (isUnobs ? "bg-slate-100 text-slate-500" : "bg-emerald-100 text-emerald-700");
+                return `<div class="bg-white rounded-md px-2.5 py-1.5 border border-slate-200 space-y-1">
+                  <div class="text-[11px] font-bold text-slate-800 leading-snug">${escapeHtmlAttr(it.name || "")}</div>
+                  <div><span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${rCls}">${escapeHtmlAttr(it.rating || "—")}</span></div>
+                </div>`;
+              }).join("");
+              return `<div class="rounded-lg border ${borderClr} ${cardBgCls} p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold ${textClr}">第 ${idx + 1} 次評核</span>
+                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border ${getLevelBadgeClass(rec.level)}">${escapeHtmlAttr(shortLevel(rec.level))}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-500">評核老師：${escapeHtmlAttr(rec.evaluator || "—")}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">${itemsPills}</div>
+              </div>`;
+            }).join("");
+
+        const teacherBadges = notesList.length === 0
+          ? `<span class="text-[11px] text-slate-400">尚無記事本老師回覆</span>`
+          : notesList.map(n => `
+              <div class="bg-blue-600 text-white rounded-md px-2.5 py-1.5 shadow-sm">
+                <div class="text-[11px] font-bold leading-tight">${escapeHtmlAttr(n.author)}</div>
+                <div class="text-[10px] text-blue-100 font-semibold">${escapeHtmlAttr(n.level ? shortLevel(n.level) : "已留言")}</div>
+              </div>
+            `).join("");
+
+        return `
+          <div class="bg-white rounded-xl border-2 ${borderClr} p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-base font-extrabold ${textClr} leading-tight">${title}</h3>
+                <span class="text-xs text-slate-500">完成 ${count} / 2 次</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${distHtml}
+                <span class="px-3 py-0.5 rounded-full text-sm font-extrabold border ${getLevelBadgeClass(best)}">${best}</span>
+              </div>
+            </div>
+            <div class="space-y-2">${compactEpaCards}</div>
+            <div class="pt-2 border-t border-dashed border-slate-200">
+              <div class="text-[11px] font-bold text-blue-700 mb-1.5">記事本老師回覆（共 ${notesList.length} 筆，與原評核老師獨立分開）</div>
+              <div class="flex flex-wrap gap-1.5">${teacherBadges}</div>
+            </div>
+          </div>
+        `;
+      };
+
+      // Right Column Qualitative Feedback: ORIGINAL TEXT PRESERVED, NO "記事本老師｜" prefix!
+      const buildQualBox = (label, list, notesList) => {
+        const origFb = list.map((rec, i) => rec.overallFeedback
+          ? `<div class="text-xs text-slate-800 leading-relaxed whitespace-pre-line"><span class="font-bold text-slate-900">原評核老師 #${i + 1}（${escapeHtmlAttr(rec.evaluator || "—")}）：</span>${escapeHtmlAttr(rec.overallFeedback)}</div>`
+          : ""
+        ).filter(Boolean).join("");
+        const noteFb = notesList.filter(n => n.text).map(n =>
+          `<div class="text-xs text-slate-900 leading-relaxed whitespace-pre-line"><span class="font-bold text-slate-950">${escapeHtmlAttr(n.author)}${n.level ? "（" + escapeHtmlAttr(shortLevel(n.level)) + "）" : ""}：</span>${escapeHtmlAttr(n.text)}</div>`
+        ).join("");
+        return `
+          <div class="rounded-xl bg-amber-50/90 border-2 border-amber-400 p-4 space-y-2 shadow-sm">
+            <div class="text-sm font-extrabold text-slate-900 border-b border-amber-300 pb-1.5">${label} 質性總回饋（原評核老師＋記事本回饋，原文保留）</div>
+            ${origFb ? `<div class="space-y-1.5 pb-2 border-b border-dashed border-amber-300/90">${origFb}</div>` : ""}
+            ${noteFb ? `<div class="space-y-1.5">${noteFb}</div>` : ""}
+            ${!origFb && !noteFb ? `<div class="text-xs text-slate-400">尚無質性回饋文字</div>` : ""}
+          </div>
+        `;
+      };
+
+      const savedSummary = getMeetingSummaryLocal(currentStudent);
+
+      // Balanced Asymmetric 2-Column Layout (Left 5/12, Right 7/12 on lg+)
+      container.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- LEFT COLUMN (5/12): Student Info/Progress/Exams -> EPA2 -> EPA1 -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3.5">
+              <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
+                <div class="flex items-baseline gap-2 flex-wrap">
+                  <h2 class="text-2xl font-extrabold text-slate-900">${escapeHtmlAttr(currentStudent)}</h2>
+                  ${stu.note ? `<span class="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">${escapeHtmlAttr(stu.note)}</span>` : ""}
+                </div>
+              </div>
+              <div class="grid grid-cols-5 gap-1.5">${progHtml}</div>
+              <div>
+                <div class="text-xs font-bold text-slate-700 mb-2">筆試測驗成績</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${examsHtml}</div>
+              </div>
+            </div>
+
+            ${buildEpaCard("EPA2 門診處方藥品交付", stu.epa2, epa2Notes, "border-teal-300", "text-teal-800", "bg-teal-50/40")}
+            ${buildEpaCard("EPA1 門診處方評估", stu.epa1, epa1Notes, "border-indigo-300", "text-indigo-800", "bg-indigo-50/40")}
+          </div>
+
+          <!-- RIGHT COLUMN (7/12): EPA1 Qual -> EPA2 Qual -> General Notes -> Empty Meeting Summary -->
+          <div class="lg:col-span-7 space-y-4">
+            ${buildQualBox("EPA1", stu.epa1, epa1Notes)}
+            ${buildQualBox("EPA2", stu.epa2, epa2Notes)}
+            ${generalNotes.length > 0 ? `
+              <div class="rounded-xl bg-blue-50/90 border-2 border-blue-300 p-4 space-y-2 shadow-sm">
+                <div class="text-sm font-extrabold text-blue-900 border-b border-blue-200 pb-1.5">其他回饋（未指定 EPA1 / EPA2）</div>
+                <div class="flex flex-wrap gap-1.5 mb-1">
+                  ${generalNotes.map(n => `<span class="inline-block bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtmlAttr(n.author)}${n.level ? "｜" + escapeHtmlAttr(shortLevel(n.level)) : ""}</span>`).join("")}
+                </div>
+                ${generalNotes.filter(n => n.text).map(n => `<div class="text-xs text-slate-800 leading-relaxed whitespace-pre-line"><span class="font-bold text-blue-950">${escapeHtmlAttr(n.author)}${n.level ? "（" + escapeHtmlAttr(shortLevel(n.level)) + "）" : ""}：</span>${escapeHtmlAttr(n.text)}</div>`).join("")}
+              </div>
+            ` : ""}
+            <div class="rounded-xl bg-amber-100/80 border-2 border-amber-400 p-4 shadow-sm">
+              <label class="block text-sm font-extrabold text-amber-950 mb-1.5">開會總結與建議（僅存本機，不影響原始資料）</label>
+              <textarea rows="4" onchange="saveMeetingSummaryLocal('${escapeHtmlAttr(currentStudent)}', this.value)"
+                placeholder="（空白供開會記錄使用）"
+                class="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 resize-y">${escapeHtmlAttr(savedSummary)}</textarea>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Keyboard shortcut: Alt + D to toggle Final Dashboard
+    document.addEventListener("keydown", e => {
+      if (e.altKey && (e.key === "d" || e.key === "D")) {
+        e.preventDefault();
+        setDisplayMode(displayMode === "final" ? "single" : "final");
+      }
+    });
+
     // Boot
     loadLocalData();
     applyReadOnlyUI();
@@ -1901,6 +2197,8 @@
     refreshAllUI();
     syncFromCloud();
     loadPublicNotes();
+    if (urlParams.get('layout') === 'final') setDisplayMode('final');
+    if (urlParams.get('mode') === 'admin') switchView('admin');
   </script>
 </body>
 </html>
